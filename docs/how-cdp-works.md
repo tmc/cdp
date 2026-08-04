@@ -29,8 +29,10 @@ They differ in who is in control of the session.
   writes a HAR, exits. Best when the capture is fully described by a URL and
   some waiting rules.
 - **`churl`** owns the session too, but the deliverable is the page, not the
-  traffic. It is shaped like `curl` and `wget` down to the flag names, so
-  `-r`, `-np`, and `-P` mean what you expect.
+  traffic. It is shaped like `curl` and `wget`, and fetching a single URL with
+  JavaScript executed works well. Its `wget`-style recursion and mirroring
+  flags are accepted but not implemented — see
+  [Known issues](/docs/known-issues).
 - **`cdp`** does not assume it owns the session. It can attach to a browser you
   logged into by hand, keep running while you click, and expose the browser to
   an agent over MCP. This is what you reach for when getting to the interesting

@@ -4,7 +4,15 @@ description: Attach to and debug Electron applications over the DevTools Protoco
 icon: atom
 ---
 
-# Electron MCP Debugging
+# Electron MCP debugging
+
+<Note>
+The flows on this page are derived from the tools' documented capabilities.
+Unlike [Troubleshooting](/docs/troubleshooting), they are not covered by tests
+in this repository and were not executed for this revision. The MCP tool names
+used here are a moving surface — see
+[How cdp works](/docs/how-cdp-works).
+</Note>
 
 Electron apps have two process types that use different protocols:
 
@@ -62,8 +70,10 @@ Add both servers to `.mcp.json` for full Electron debugging:
 
 - Page navigation, screenshots, DOM interaction
 - Network interception and HAR recording
-- CSS/JS coverage for frontend code
-- Extension management
+- CSS/JS coverage for frontend code — returns nothing on pages with little or
+  no JavaScript, see [Known issues](/docs/known-issues)
+- Extension management — does not work for DevTools-only extensions, see
+  [Known issues](/docs/known-issues)
 - Sourcemap analysis for bundled frontend code
 
 ### ndp (main process)

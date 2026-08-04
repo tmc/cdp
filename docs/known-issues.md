@@ -1,10 +1,13 @@
 ---
 title: Known issues
-description: Current limitations and open bugs in the cdp MCP tools, with workarounds where they exist.
+description: Open bugs and current limitations across the cdp tools, with workarounds where they exist.
 icon: triangle-exclamation
 ---
 
-# Known Issues — cdp MCP Tools
+# Known issues
+
+Open bugs across the repository. Most concern the MCP tools; the differential
+capture entry concerns `chrome-to-har`.
 
 ## Resolved Issues
 
@@ -31,6 +34,44 @@ is unavailable over a remote-debugging port.
 **Files**: `cmd/cdp/mcp_extension_tools.go`
 
 ## Active Issues
+
+### 0. Differential capture does not record or compare
+
+**Symptom**: `chrome-to-har -diff-mode` prints "Created capture" and exits
+without launching a browser or recording traffic. `-list-captures` shows the
+capture stuck at `Status: recording / Entries: 0`. A later
+`-baseline X -compare-with Y` fails with `loading baseline HAR: ... no such
+file or directory` and writes no report. The recording step exits 0, so a
+pipeline will not notice.
+
+**Root cause**: `runDifferentialMode` creates the capture record and returns
+without recording (`cmd/chrome-to-har/main.go`). `CompleteCapture`
+(`internal/differential/controller.go`) is never called outside its own tests,
+so no HAR is ever attached to a capture.
+
+**Workaround**: capture each run to a normal HAR and diff the archives with
+`jq`. See [Differential capture](/docs/differential-capture).
+
+**Observed**: 2026-08-04, against this tree.
+
+### 0b. churl recursion and mirroring flags do nothing
+
+**Symptom**: `churl -r`, `-m`, `-l`, `-np`, and `-P` are accepted, and churl
+exits 0, but no files are written — the page is printed to stdout as though
+none of the flags were given.
+
+```
+churl -r -np -l 1 -P ./mirror http://localhost:8099/   # exit 0, ./mirror stays empty
+```
+
+**Root cause**: the options are parsed into fields that nothing reads;
+`cmd/churl/main.go` declares `recursive bool` and never consults it.
+
+**Workaround**: none for mirroring. For a single page, churl works as
+documented; for a crawl, drive it from a shell loop over URLs you enumerate
+yourself.
+
+**Observed**: 2026-08-04, against this tree.
 
 ### 1. click can hang on elements that trigger navigation
 
@@ -61,3 +102,7 @@ is unavailable over a remote-debugging port.
 ## Next steps
 
 - [Troubleshooting](/docs/troubleshooting) — symptoms that have a workaround today.
+- [How cdp works](/docs/how-cdp-works) — which surfaces are settled and which
+  are still moving.
+- [Command reference](/docs/commands) — the documented behavior these deviate
+  from.

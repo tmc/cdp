@@ -12,6 +12,11 @@ capture HAR/HARL, intercept and block requests, manage cookies and storage, and
 emulate devices. Captured HAR and source-capture output is secret-redacted by
 default.
 
+The MCP tool surface is still moving: tool names and arguments have changed and
+may change again (see [How cdp works](/docs/how-cdp-works)), and all the open
+bugs in [Known issues](/docs/known-issues) are in these tools. Pin a
+pseudo-version if an agent workflow depends on a specific tool name.
+
 The same server backs three packaging targets:
 
 | Target | Format | Files |

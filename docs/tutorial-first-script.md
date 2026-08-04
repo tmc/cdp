@@ -87,7 +87,8 @@ Put the correct text back before continuing.
 
 The other files in the archive are written to a temporary directory that
 becomes the script's working directory, so commands that take a filename can
-use a plain relative path. Add a helper script and run it against the page:
+use a plain relative path. Create a second archive, `helper-demo.txtar`,
+leaving `greet.txtar` as it is:
 
 ```
 -- main.cdp --
@@ -118,7 +119,18 @@ you.
 
 The same archive runs under `go test` through the `cdpscripttest` package, so
 a script that reproduces a bug becomes the regression test for it without
-being rewritten:
+being rewritten.
+
+You have been working in a bare directory, so make it a module first. Fetch
+`cdpscripttest` by its own path — fetching `github.com/tmc/cdp` alone leaves
+the test without the dependencies that package needs:
+
+```bash
+go mod init tutdemo
+go get github.com/tmc/cdp/cdpscripttest@latest
+```
+
+Then save this beside `greet.txtar`, as `greet_test.go`:
 
 ```go
 //go:build cdp
@@ -145,8 +157,10 @@ go test -tags cdp -p 1 -run TestGreet ./...
 ```
 
 ```
-ok  	tutdemo	2.553s
+ok  	tutdemo	1.842s
 ```
+
+The `tutdemo` in that line is the module name you passed to `go mod init`.
 
 The `cdp` build tag keeps browser-dependent tests out of an ordinary
 `go test ./...`, and `-p 1` stops several packages from launching browsers at

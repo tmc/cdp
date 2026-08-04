@@ -160,12 +160,19 @@ churl --proxy http://proxy.example.com:8080 --proxy-bypass httpbin.org --verbose
 - SOCKS5 support is native to Chrome
 - Proxy authentication works for both HTTP and SOCKS5 proxies
 
-## Exit Codes
+## Exit codes
 
-- `0`: Success
-- `1`: General error (invalid flags, network issues, etc.)
-- `2`: Authentication failure
-- `3`: Proxy connection failure
+churl does not distinguish failure classes by exit status. Do not branch on a
+specific failure code; there is only success and failure.
+
+- `0`: success
+- `2`: usage error, such as an unknown flag (produced by flag parsing)
+- `1`: everything else, including proxy connection and authentication failures
+
+Verified against this tree: a proxy that refuses the connection
+(`churl --proxy http://127.0.0.1:9 https://example.com`) exits `1`, and an
+unknown flag exits `2`.
+
 ## Next steps
 
 - [Capture network traffic](/docs/capturing-traffic) — recording what passes through.

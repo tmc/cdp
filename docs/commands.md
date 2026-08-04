@@ -47,7 +47,9 @@ for the cobra commands — and fails if any is absent from its `doc.go`:
 go test ./cmd/... -run TestDocCovers
 ```
 
-Adding a flag without documenting it breaks the build. This is why the guides
+Adding a flag without documenting it fails `go test ./cmd/...`. It does not
+break `go build`, and the repository has no CI configuration that runs it for
+you. This is why the guides
 in this directory link to `go doc` instead of reproducing flag tables: a table
 here would have no such gate.
 

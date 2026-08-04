@@ -238,14 +238,15 @@ go doc ./cmd/churl
 go doc ./cmd/chrome-to-har
 ```
 
-Workflow guides live in [docs/](docs/):
+The guides live in [docs/](docs/index.md), which opens with an "I want to…"
+table covering every page. The usual entry points:
 
-- [docs/capturing-traffic.md](docs/capturing-traffic.md)
-- [docs/differential-capture.md](docs/differential-capture.md)
-- [docs/scripting.md](docs/scripting.md)
-- [docs/testing.md](docs/testing.md)
-- [docs/plugins.md](docs/plugins.md)
-- [docs/known-issues.md](docs/known-issues.md)
+- [Quickstart](docs/quickstart.md) — install and see a tool work
+- [Tutorial: your first script](docs/tutorial-first-script.md) — build a
+  script, make it fail, run it as a Go test
+- [How cdp works](docs/how-cdp-works.md) — why there are several commands, and
+  what is stable
+- [Troubleshooting](docs/troubleshooting.md) — when something goes wrong
 
 For command-level help, use:
 

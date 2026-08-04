@@ -41,17 +41,9 @@ truncated at the first space rather than rejected.
 
 Because a txtar archive holds several files, a script can carry what it needs.
 The extra files are written to a temporary directory that becomes the script's
-working directory, so file-taking commands reach them by relative name:
-
-```
--- main.cdp --
-goto data:text/html,%3Ch1%3EX%3C/h1%3E
-jsfile helper.js
-assert text h1 'patched'
-
--- helper.js --
-document.querySelector('h1').textContent = 'patched';
-```
+working directory, so file-taking commands such as `jsfile` and `upload` reach
+them by relative name. The
+[tutorial](/docs/tutorial-first-script) works through an example.
 
 That covers filenames, not URLs: there is no variable holding the temporary
 directory, so a script run by `cdpscript` cannot `goto` an embedded HTML file.

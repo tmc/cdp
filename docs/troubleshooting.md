@@ -11,36 +11,15 @@ with no workaround yet, see [Known issues](/docs/known-issues).
 
 ## A request I expected is missing from the capture
 
-Almost always because the tool stopped watching before the request happened.
-Anything a page fetches after load — an XHR, a lazily loaded image, an
-analytics beacon — needs the capture to still be running.
+**Cause:** the tool stopped watching before the request happened. Anything a
+page fetches after load — an XHR, a lazily loaded image, an analytics beacon —
+needs the capture to still be running.
 
-Given a page that fetches `/api/items` from JavaScript:
+**Fix:** wait for something that only exists once the page is ready, with
+`-wait-for '<selector>'`, or `-wait-stable` when you do not know a selector.
 
-```bash
-chrome-to-har -headless -url http://localhost:8099/ -output demo.har
-jq -r '.log.entries[] | "\(.request.method) \(.request.url) \(.response.status)"' demo.har
-```
-
-```
-GET http://localhost:8099/ 200
-```
-
-The XHR is gone. Wait for something the fetch produces:
-
-```bash
-chrome-to-har -headless -url http://localhost:8099/ -wait-for '#done' -output demo2.har
-```
-
-```
-GET http://localhost:8099/ 200
-GET http://localhost:8099/api/items 200
-GET http://localhost:8099/favicon.ico 404
-```
-
-Use `-wait-for` when you know a selector that appears once the page is ready,
-and `-wait-stable` when you do not. See
-[Capture network traffic](/docs/capturing-traffic).
+[Capture network traffic](/docs/capturing-traffic) shows the same page captured
+with and without waiting, and what each produces.
 
 ## Cannot navigate to invalid URL
 

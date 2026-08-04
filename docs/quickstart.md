@@ -96,7 +96,11 @@ churl http://localhost:8099/
 The `<div id="done">3</div>` does not exist in the served HTML — the page's own
 JavaScript fetched it and inserted it. `curl http://localhost:8099/` does not
 show it. Keep this server running if you want to follow the
-[capture guide](/docs/capturing-traffic); otherwise stop it with `kill %1`.
+[capture guide](/docs/capturing-traffic); otherwise stop it with
+`pkill -f 'http.server 8099'`.
+
+You are now in `/tmp/cdp-demo`, so anything you capture or screenshot next
+lands there. `cd -` to go back.
 
 ## Take a screenshot
 

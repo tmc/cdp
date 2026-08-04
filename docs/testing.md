@@ -162,7 +162,6 @@ go test -short ./...
 ## Notes
 
 - There is no repository `Makefile` or Docker-based test harness in the current tree.
-- The old GitHub Actions-specific instructions that used to live here were stale and have been removed.
 
 ## Next steps
 

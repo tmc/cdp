@@ -32,11 +32,15 @@ applications render, and authenticated sessions work.
 Commands you run directly. (`native-host` also ships, but Chrome starts it —
 see [Command reference](/docs/commands).)
 
+`chdb` and `ndp` have no guide here: they are documented by their own
+`--help` and `go doc`, and no page on this site has verified their workflows.
+Start with `chdb help` or `ndp help`.
+
 | Command | Use it for |
 | --- | --- |
 | `cdp` | Interactive and agent-driven automation, capture, extraction, MCP |
 | `chrome-to-har` | One-shot HAR capture and differential capture |
-| `churl` | Fetching and mirroring, with JavaScript executed |
+| `churl` | Fetching a URL with JavaScript executed |
 | `cdpscript` | Running a saved automation script |
 | `cdpscripttest` | Running those scripts as tests |
 | `chdb` | Debugging a page: breakpoints, DOM, heap, tracing |
@@ -53,6 +57,12 @@ See [Command reference](/docs/commands) for the full list.
 
 ## Next steps
 
-New here? Read the [Quickstart](/docs/quickstart), then the
-[tutorial](/docs/tutorial-first-script). Already installed and looking for a
-specific task? Pick a row from the table above.
+- [Quickstart](/docs/quickstart) — install and see a tool work.
+- [Tutorial: your first script](/docs/tutorial-first-script) — the guided
+  build, once the quickstart runs.
+- [How cdp works](/docs/how-cdp-works) — the model behind the tools, and what
+  is stable.
+- [Troubleshooting](/docs/troubleshooting) — when a command misbehaves.
+
+Already installed and looking for a specific task? Pick a row from the table
+above.

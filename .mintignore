@@ -1,4 +1,7 @@
 # Local, machine-generated audit output. Not part of the documentation site.
+# docs/planning/ holds locally-excluded working notes (see .git/info/exclude);
+# it is untracked, so it must be excluded here rather than deleted.
+docs/planning/
 bakeoff-*.md
 notebooklm-improve-out/
 notebooklm-improve-out-v2/
