@@ -6,8 +6,9 @@ icon: triangle-exclamation
 
 # Known issues
 
-Open bugs across the repository. Most concern the MCP tools; the differential
-capture entry concerns `chrome-to-har`.
+Open bugs across the repository: the MCP tools, plus two features that are
+accepted but do nothing — `chrome-to-har`'s differential capture and `churl`'s
+recursion and mirroring.
 
 ## Resolved Issues
 
@@ -37,20 +38,12 @@ is unavailable over a remote-debugging port.
 
 ### 0. Differential capture does not record or compare
 
-**Symptom**: `chrome-to-har -diff-mode` prints "Created capture" and exits
-without launching a browser or recording traffic. `-list-captures` shows the
-capture stuck at `Status: recording / Entries: 0`. A later
-`-baseline X -compare-with Y` fails with `loading baseline HAR: ... no such
-file or directory` and writes no report. The recording step exits 0, so a
+**Symptom**: `chrome-to-har -diff-mode` records nothing, and a later
+`-compare-with` writes no report. The recording step still exits 0, so a
 pipeline will not notice.
 
-**Root cause**: `runDifferentialMode` creates the capture record and returns
-without recording (`cmd/chrome-to-har/main.go`). `CompleteCapture`
-(`internal/differential/controller.go`) is never called outside its own tests,
-so no HAR is ever attached to a capture.
-
-**Workaround**: capture each run to a normal HAR and diff the archives with
-`jq`. See [Differential capture](/docs/differential-capture).
+**Details and workaround**: [Differential capture](/docs/differential-capture)
+— reproduction, root cause, and a manual `jq` diff.
 
 **Observed**: 2026-08-04, against this tree.
 
@@ -73,13 +66,58 @@ yourself.
 
 **Observed**: 2026-08-04, against this tree.
 
+### 0c. `-auto-discover=false` makes cdp do nothing
+
+**Symptom**: with `-auto-discover=false` and no `-chrome-path` or
+`-remote-host`, every `cdp` action is a silent no-op. It prints nothing, writes
+nothing, and exits 0.
+
+```
+cdp -headless -auto-discover=false -url https://example.com -js 'document.title'   # exit 0, no output
+cdp -headless -auto-discover=false -url https://example.com -render body           # exit 0, no output
+cdp -headless -auto-discover=false -url https://example.com -extract h1            # exit 0, no output
+```
+
+The same commands without the flag work.
+
+**Root cause**: the block implementing `-js`, `-render`, `-extract`, and `-har`
+is guarded by `remoteHost != "" || useProfile != "" || profileDir != "" ||
+chromePath != ""` (`cmd/cdp/main.go:1954`). Auto-discovery is what normally
+fills in `chromePath` or `remoteHost` (`main.go:1761`); disabling it leaves all
+four empty, so the guard is false and control falls through to a bare return.
+
+**Workaround**: pass `-chrome-path` explicitly instead of disabling discovery.
+
+**Observed**: 2026-08-04, against this tree, with no browser running on 9222.
+
+### 0d. `-har` is discarded when cdp attaches to a running browser
+
+**Symptom**: `cdp -url … -har out.har` prints `Recording network traffic to:
+out.har (enhanced mode)`, exits 0, and writes no file — but only when
+auto-discovery found a browser already listening on the debug port. With no
+browser running, cdp launches its own and the same command works, printing
+`HAR file saved to:` and `Recorded N network requests`.
+
+Since auto-discovery is on by default, whether a capture is kept depends on
+whether a debuggable browser happened to be running.
+
+**Root cause**: on the attach path the save is guarded by `recorder != nil`
+(`cmd/cdp/main.go:2497`), but `-har-mode` defaults to `enhanced`, which
+populates `enhancedRecorder` and leaves `recorder` nil. Nothing checks
+`enhancedRecorder` there, so the function returns without writing.
+
+**Workaround**: capture with `chrome-to-har`, or make cdp launch its own
+browser rather than attach — but note that `-auto-discover=false` is issue 0c.
+
+**Observed**: 2026-08-04, against this tree.
+
 ### 1. click can hang on elements that trigger navigation
 
 **Symptom**: `click` on a link that navigates the page may hang if the navigation changes the DOM before chromedp's click action completes. The element becomes stale mid-action.
 
 **Workaround**: Use `evaluate` with `document.querySelector('a').click()` for navigation-triggering clicks, or use `navigate` directly if the URL is known.
 
-**Files**: `cmd/cdp/mcp_tools.go`
+**Files**: the `click` tool in `cmd/cdp/mcp_tools.go`
 
 ### 2. Coverage snapshot on minimal-JS pages returns empty
 
