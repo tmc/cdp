@@ -9,11 +9,19 @@ This repository uses ordinary `go test` workflows. Some packages run entirely in
 go test -short ./...
 
 # Full repository test run
-go test ./...
+go test -p 1 ./...
 
 # Focus on the main browser-facing packages
-go test ./cmd/... ./internal/browser/...
+go test -p 1 ./cmd/... ./internal/browser/...
+
+# Browser script fixtures, which are behind a build tag
+go test -tags cdp -p 1 ./cdpscripttest
 ```
+
+Use `-p 1` for anything that drives a browser. Go runs different packages in
+parallel by default, and several packages each launching Chrome will contend
+for the same profile directories and ports. Failures that appear only under a
+full-parallelism run are usually this, not a regression.
 
 ## Test Categories
 
@@ -30,8 +38,8 @@ go test -short ./...
 These launch or connect to Chrome and exercise real browser flows.
 
 ```bash
-go test ./cmd/churl/... ./internal/browser/...
-go test ./cmd/cdp/...
+go test -p 1 ./cmd/churl/... ./internal/browser/...
+go test -p 1 ./cmd/cdp/...
 ```
 
 Browser-backed `cdpscripttest` fixtures are behind the `cdp` build tag:
@@ -41,6 +49,32 @@ go test -tags cdp -p 1 -parallel 1 ./cdpscripttest
 ```
 
 If Chrome is not installed or discoverable, many of these tests call `testutil.SkipIfNoChrome(t)` and skip.
+
+### Script fixtures
+
+The `cdpscripttest` fixtures are txtar scripts rather than Go tests, and are
+behind the `cdp` build tag so a default `go test ./...` does not need a
+browser:
+
+```bash
+go test -tags cdp -p 1 ./cdpscripttest
+```
+
+See [scripting.md](scripting.md) for writing them, and for the `cdpscripttest`
+command's `-i` and `-watch` modes, which are a faster way to debug a failing
+fixture than `go test` is.
+
+### Documentation tests
+
+Each command has a test asserting that every flag it registers, or every
+subcommand it defines, appears in its `doc.go`. These run in-process and need
+no browser:
+
+```bash
+go test ./cmd/... -run TestDocCovers
+```
+
+If you add a flag, this is the test that will tell you to document it.
 
 ## Running Specific Tests
 

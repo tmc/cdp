@@ -230,12 +230,22 @@ Full statement: `go doc github.com/tmc/cdp/cmd/cdp`, section "Trust model".
 
 ## Documentation
 
-- [docs/usage.md](docs/usage.md)
-- [docs/plugins.md](docs/plugins.md)
-- [docs/cdp.md](docs/cdp.md)
-- [docs/churl.md](docs/churl.md)
-- [docs/langmodel.md](docs/langmodel.md)
+Each command documents its own flags and subcommands, checked by a test:
+
+```bash
+go doc ./cmd/cdp
+go doc ./cmd/churl
+go doc ./cmd/chrome-to-har
+```
+
+Workflow guides live in [docs/](docs/):
+
+- [docs/capturing-traffic.md](docs/capturing-traffic.md)
 - [docs/differential-capture.md](docs/differential-capture.md)
+- [docs/scripting.md](docs/scripting.md)
+- [docs/testing.md](docs/testing.md)
+- [docs/plugins.md](docs/plugins.md)
+- [docs/known-issues.md](docs/known-issues.md)
 
 For command-level help, use:
 
