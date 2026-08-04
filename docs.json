@@ -18,6 +18,15 @@
         ]
       },
       {
+        "group": "The tools",
+        "pages": [
+          "docs/cdp",
+          "docs/scripting",
+          "docs/cdpscripttest",
+          "docs/churl"
+        ]
+      },
+      {
         "group": "Understand the tools",
         "pages": [
           "docs/how-cdp-works"
@@ -34,7 +43,6 @@
       {
         "group": "Automate the browser",
         "pages": [
-          "docs/scripting",
           "docs/plugins",
           "docs/electron-mcp"
         ]
@@ -55,15 +63,34 @@
     ]
   },
   "redirects": [
-    { "source": "/docs/README", "destination": "/docs/index" },
-    { "source": "/docs/cdp", "destination": "/docs/commands" },
-    { "source": "/docs/usage", "destination": "/docs/capturing-traffic" },
-    { "source": "/docs/churl", "destination": "/docs/commands" },
-    { "source": "/docs/cdp-profile-har-workflow", "destination": "/docs/capturing-traffic" },
-    { "source": "/docs/langmodel", "destination": "/docs/index" },
-    { "source": "/docs/implementation", "destination": "/docs/how-cdp-works" },
-    { "source": "/docs/planning/:slug*", "destination": "/docs/index" },
-    { "source": "/docs/internal/:slug*", "destination": "/docs/index" }
+    {
+      "source": "/docs/README",
+      "destination": "/docs/index"
+    },
+    {
+      "source": "/docs/usage",
+      "destination": "/docs/capturing-traffic"
+    },
+    {
+      "source": "/docs/cdp-profile-har-workflow",
+      "destination": "/docs/capturing-traffic"
+    },
+    {
+      "source": "/docs/langmodel",
+      "destination": "/docs/index"
+    },
+    {
+      "source": "/docs/implementation",
+      "destination": "/docs/how-cdp-works"
+    },
+    {
+      "source": "/docs/planning/:slug*",
+      "destination": "/docs/index"
+    },
+    {
+      "source": "/docs/internal/:slug*",
+      "destination": "/docs/index"
+    }
   ],
   "navbar": {
     "primary": {
