@@ -93,8 +93,16 @@ cdp -headless -url https://example.com -format json -js 'document.title'
 ```
 
 `-screenshot` takes a *selector*, optionally followed by a filename — `'full
-shot.png'`, not `shot.png`. A bare path is read as a selector and fails with a
-DOM query error.
+shot.png'`, not `shot.png`. This is the easy typo to make, and it fails badly:
+a bare path is read as a selector, so cdp waits the full timeout for an element
+named `shot.png` before giving up.
+
+```
+Error: [general_error] Screenshot failed: screenshot selector "shot.png": context deadline exceeded
+```
+
+That took 63 seconds against this tree and exits 1 — the status is honest here,
+unlike issues 0c and 0d. Shorten the wait with `-timeout`.
 
 ## When to use something else
 

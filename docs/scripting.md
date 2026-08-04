@@ -63,6 +63,11 @@ chmod +x greet.cdpscript
 Example Domain
 ```
 
+`env` resolves `cdpscript` through `PATH`, so this needs `$(go env GOPATH)/bin`
+on your `PATH` — the [quickstart](/docs/quickstart) sets that up. Without it the
+shebang fails with `env: cdpscript: No such file or directory`, which does not
+obviously point back at the install step.
+
 Name the file `.cdpscript` rather than `.txtar` when it is meant to be run this
 way. The rest of the comment section is the script's help text, so
 `./greet.cdpscript --help` prints the name, the description, and the usage line

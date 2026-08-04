@@ -79,9 +79,9 @@ stream to stdout, which is what you want when piping into `jq`.
 `cdp -har` is reliable only when cdp launches the browser itself. When
 auto-discovery finds a browser already listening on the debug port — the
 default when one is running — `cdp -url … -har out.har` prints `Recording
-network traffic to:`, exits 0, and writes no file. Prefer `chrome-to-har` for
-one-shot captures, and check that a HAR actually appeared. See
-[issue 0d](/docs/known-issues).
+network traffic to:`, exits 0, and writes no file. Add `-har-mode simple`,
+which writes the file on both paths, or use `chrome-to-har` when the HAR is the
+deliverable. See [issue 0d](/docs/known-issues).
 </Warning>
 
 ## Authenticated sessions

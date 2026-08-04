@@ -85,16 +85,13 @@ go install github.com/tmc/cdp/cmd/chrome-to-har@latest
 chrome-to-har --url https://example.com --output out.har
 ```
 
-Capture network activity with `cdp`:
+Use `--shell` when you want to browse interactively while recording. Pass
+`--har-mode simple`: the default enhanced mode silently discards the HAR when
+cdp attaches to a browser that is already running (see
+[docs/known-issues.md](docs/known-issues.md)).
 
 ```bash
-cdp --headless --url https://example.com --har out.har --timeout 10
-```
-
-Use `--shell` when you want to browse interactively while recording:
-
-```bash
-cdp --url https://example.com --har out.har --shell
+cdp --url https://example.com --har out.har --har-mode simple --shell
 ```
 
 Evaluate JavaScript in a page:

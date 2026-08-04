@@ -106,8 +106,17 @@ whether a debuggable browser happened to be running.
 populates `enhancedRecorder` and leaves `recorder` nil. Nothing checks
 `enhancedRecorder` there, so the function returns without writing.
 
-**Workaround**: capture with `chrome-to-har`, or make cdp launch its own
-browser rather than attach — but note that `-auto-discover=false` is issue 0c.
+**Workaround**: pass `-har-mode simple`. That selects the recorder the save
+actually checks, and it writes the file on both paths:
+
+```
+cdp -url https://example.com -har out.har -har-mode simple -timeout 10
+→ HAR file saved to: out.har  /  Recorded 1 network requests
+```
+
+Verified with a browser confirmed listening on 9222. Simple mode records less
+per entry than enhanced — 576 bytes against 3373 for the same page — so when
+the HAR is the deliverable rather than a sanity check, use `chrome-to-har`.
 
 **Observed**: 2026-08-04, against this tree.
 
