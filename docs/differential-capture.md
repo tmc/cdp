@@ -1,3 +1,9 @@
+---
+title: Differential capture
+description: Record named captures and compare them to find what changed between two runs of the same page.
+icon: code-compare
+---
+
 # Differential Capture Mode
 
 Differential capture mode records HAR captures of a page and compares them.
@@ -211,7 +217,32 @@ For a changed request:
 - **Medium**: a time change over +100% or under -50%.
 - **Low**: everything else.
 
-For a changed resource, a size change over 25% is high and a load-time change over +50% or under -30% is medium.
+### **Low Significance**
+- Minor size changes (under 25% difference)
+- Small timing changes (under 100% difference)
+- Header modifications
+
+## Best Practices
+
+### 1. **Capture Management**
+- Use descriptive capture names
+- Apply consistent labeling schemes
+- Clean up old captures regularly
+
+### 2. **Comparison Strategy**
+- Ensure similar conditions for captures
+- Use appropriate significance levels
+- Focus on meaningful changes
+
+### 3. **Performance Monitoring**
+- Establish baseline metrics
+- Monitor trends over time
+- Set up automated comparisons
+
+### 4. **Report Analysis**
+- Review high-significance changes first
+- Investigate performance regressions
+- Document important findings
 
 ## Integration Examples
 
@@ -308,3 +339,12 @@ Enable verbose logging for troubleshooting:
 ```bash
 chrome-to-har --diff-mode --verbose --url https://example.com
 ```
+
+This comprehensive differential capture system provides powerful tools for analyzing web page changes, performance impacts, and content modifications, making it valuable for A/B testing, performance monitoring, and security auditing.
+
+## Next steps
+
+- [Capture network traffic](/docs/capturing-traffic) — the single-capture workflow
+  this builds on.
+- [Troubleshooting](/docs/troubleshooting) — if a capture is missing requests, the
+  diff will be misleading before it is wrong.

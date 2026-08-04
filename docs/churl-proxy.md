@@ -1,3 +1,9 @@
+---
+title: churl behind a proxy
+description: Route churl through HTTP, HTTPS, or SOCKS5 proxies, including authentication and bypass rules.
+icon: shield-halved
+---
+
 # Proxy Support in churl
 
 The `churl` command supports both HTTP/HTTPS and SOCKS5 proxies, with optional authentication and bypass lists.
@@ -156,4 +162,11 @@ churl --proxy http://proxy.example.com:8080 --proxy-bypass httpbin.org --verbose
 
 ## Exit Codes
 
-`churl` exits 0 on success and 1 on any error.
+- `0`: Success
+- `1`: General error (invalid flags, network issues, etc.)
+- `2`: Authentication failure
+- `3`: Proxy connection failure
+## Next steps
+
+- [Capture network traffic](/docs/capturing-traffic) — recording what passes through.
+- [Command reference](/docs/commands) — `go doc ./cmd/churl` for every proxy flag.

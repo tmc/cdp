@@ -1,3 +1,9 @@
+---
+title: Electron debugging
+description: Attach to and debug Electron applications over the DevTools Protocol.
+icon: atom
+---
+
 # Electron MCP Debugging
 
 Electron apps have two process types that use different protocols:
@@ -98,3 +104,8 @@ This helps agents understand the debugging context.
 2. In ndp: `evaluate` with `process.on('message', ...)` or Electron IPC listeners
 3. In cdp: `evaluate` with `ipcRenderer.on(...)` watchers
 4. Use `get_console` on both sides to see message flow
+
+## Next steps
+
+- [Use cdp as an MCP server](/docs/plugins) — the MCP setup this depends on.
+- [Troubleshooting](/docs/troubleshooting) — attach failures and browser discovery.

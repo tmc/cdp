@@ -1,4 +1,14 @@
+---
+title: Write and run scripts
+description: Write txtar automation scripts, pass them arguments, run them as Go tests, and debug the ones that fail.
+icon: file-code
+---
+
 # Writing and running scripts
+
+New to scripts? Start with the [tutorial](/docs/tutorial-first-script), which builds
+one from scratch. This page is the working reference for the workflow.
+
 
 A script is a txtar archive containing a `main.cdp` file whose commands run in
 order against a browser. The same archive runs three ways: from the command
@@ -8,20 +18,10 @@ that reproduces a bug becomes the regression test for it without being
 rewritten.
 
 For the command set and syntax, see `go doc ./cdpscript` and
-[skills/writing-cdp-scripts/references/script-format.md](../skills/writing-cdp-scripts/references/script-format.md).
+[skills/writing-cdp-scripts/references/script-format.md](https://github.com/tmc/cdp/blob/main/skills/writing-cdp-scripts/references/script-format.md).
 For the testing commands and conditions, see `go doc ./cdpscripttest`.
 
-## A first script
-
-```
--- main.cdp --
-goto https://example.com
-wait h1
-assert text h1 Example Domain
-screenshot example.png
-```
-
-Run it:
+## Running a script
 
 ```bash
 cdpscript script.txtar
@@ -33,24 +33,44 @@ distinguishes a failed assertion (3) from a broken script (1) and a usage error
 (2), so a shell caller can tell "the page was wrong" from "the script was
 wrong".
 
+Values containing spaces must be quoted, and URLs containing spaces must be
+percent-encoded — arguments split on whitespace, and an unquoted URL is
+truncated at the first space rather than rejected.
+
 ## Fixtures travel with the script
 
-Because a txtar archive holds several files, a script can carry the page it
-tests:
+Because a txtar archive holds several files, a script can carry what it needs.
+The extra files are written to a temporary directory that becomes the script's
+working directory, so file-taking commands reach them by relative name:
 
 ```
 -- main.cdp --
-goto $FIXTURE_BASE_URL/index.html
+goto data:text/html,%3Ch1%3EX%3C/h1%3E
+jsfile helper.js
+assert text h1 'patched'
+
+-- helper.js --
+document.querySelector('h1').textContent = 'patched';
+```
+
+That covers filenames, not URLs: there is no variable holding the temporary
+directory, so a script run by `cdpscript` cannot `goto` an embedded HTML file.
+
+Under `cdpscripttest`, fixtures are served over HTTP and the base address is
+available as `$FIXTURE_BASE_URL`:
+
+```
+-- main.cdp --
+goto $FIXTURE_BASE_URL/interaction/pages/form-submit.html
 wait '#signup-form'
 fill '#name' Ada Lovelace
-type '#email' ada@example.com
 click '#submit'
 wait '#result'
-assert text '#result' Saved Ada Lovelace (ada@example.com)
-
--- index.html --
-<form id="signup-form">...</form>
 ```
+
+`$FIXTURE_BASE_URL` is set by the test harness. It is empty under a plain
+`cdpscript` run, which turns the `goto` into an invalid URL — see
+[Troubleshooting](/docs/troubleshooting).
 
 A self-contained script needs no network, which is what makes it usable as a
 test. Scripts that depend on a third-party site belong in the live examples,
@@ -99,7 +119,7 @@ does not need a browser:
 go test -tags cdp -p 1 ./cdpscripttest
 ```
 
-See [testing.md](testing.md) for why `-p 1` matters.
+See [testing.md](/docs/testing) for why `-p 1` matters.
 
 ## Working on a script that fails
 
@@ -121,3 +141,12 @@ cdpscripttest -watch testdata/interaction/form-submit.txtar
 prompt, which beats adding print statements. For screenshot comparisons,
 `-update-golden` rewrites the baselines once you have confirmed the new
 rendering is correct.
+
+## Next steps
+
+- [Tutorial: your first script](/docs/tutorial-first-script) — the guided version, if
+  you skipped it.
+- [Capture network traffic](/docs/capturing-traffic) — recording what the page
+  requested while the script drove it.
+- [Troubleshooting](/docs/troubleshooting) — the failures scripts hit most often.
+- [Testing](/docs/testing) — running the fixture suite.

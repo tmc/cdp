@@ -1,0 +1,14 @@
+# Local, machine-generated audit output. Not part of the documentation site.
+bakeoff-*.md
+notebooklm-improve-out/
+notebooklm-improve-out-v2/
+
+# Reference material that belongs to its own tree, not the docs site.
+skills/
+plugins/
+examples/
+testdata/
+cdpscripttest/testdata/
+cmd/chdb/README.md
+cmd/cdp/CDP_SCRIPT_FORMAT.md
+internal/browser/testing.md

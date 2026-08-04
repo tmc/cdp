@@ -1,3 +1,9 @@
+---
+title: Known issues
+description: Current limitations and open bugs in the cdp MCP tools, with workarounds where they exist.
+icon: triangle-exclamation
+---
+
 # Known Issues — cdp MCP Tools
 
 ## Resolved Issues
@@ -50,4 +56,8 @@ is unavailable over a remote-debugging port.
 
 **Workaround**: None currently. DevTools panel extensions run in the DevTools process, not as separate targets.
 
-**Observed**: 2026-04-05.
+**Observed**: 2026-04-05, A998 extension test. Extension ID agmhhbefggjmejggmflmppmacnbmhnne.
+
+## Next steps
+
+- [Troubleshooting](/docs/troubleshooting) — symptoms that have a workaround today.

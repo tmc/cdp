@@ -1,3 +1,9 @@
+---
+title: Capture network traffic
+description: Record HAR and streaming captures, including authenticated sessions and full request and response bodies.
+icon: network-wired
+---
+
 # Capturing network traffic
 
 Three commands in this repository capture traffic, and which one you want
@@ -22,16 +28,38 @@ chrome-to-har -url https://example.com -output example.har
 ```
 
 Modern pages keep loading well after the load event fires, so a capture that
-stops too early is the usual reason a request you expected is missing:
+stops too early is the usual reason a request you expected is missing. Against
+a page that fetches `/api/items` from JavaScript after load:
 
 ```bash
-chrome-to-har -url https://app.example.com \
-	-wait-for '#app-root' -wait-stable -output app.har
+chrome-to-har -headless -url http://localhost:8099/ -output demo.har
+jq -r '.log.entries[] | "\(.request.method) \(.request.url) \(.response.status)"' demo.har
+```
+
+```
+GET http://localhost:8099/ 200
+```
+
+One entry: the XHR never made it. Waiting for something the fetch produces
+fixes it:
+
+```bash
+chrome-to-har -headless -url http://localhost:8099/ -wait-for '#done' -output demo2.har
+```
+
+```
+GET http://localhost:8099/ 200
+GET http://localhost:8099/api/items 200
+GET http://localhost:8099/favicon.ico 404
 ```
 
 `-wait-for` waits for a selector; `-wait-stable` waits for the network and DOM
-to go quiet. To keep the archive to what you care about, filter it with `-urls`
-and `-omit`, or stop requests from being made at all with `-block`.
+to go quiet, which is what you want when you do not know a selector to wait on.
+To keep the archive to what you care about, filter it with `-urls` and `-omit`,
+or stop requests from being made at all with `-block`.
+
+(The fixture server used above is the one from the
+[Quickstart](/docs/quickstart).)
 
 ## Streaming instead of archiving
 
@@ -129,5 +157,11 @@ jq '.log.entries[] | select(.request.url | contains("/download"))
 Streamed NDJSON is one entry per line, so the same filters work with
 `jq -c` over the stream, without waiting for the run to finish.
 
-To find what changed between two runs rather than what happened in one, see
-[differential-capture.md](differential-capture.md).
+## Next steps
+
+- [Differential capture](/docs/differential-capture) — what changed between two runs,
+  rather than what happened in one.
+- [How cdp works](/docs/how-cdp-works) — why capture stops when the tool stops, and
+  why the two authentication paths differ.
+- [Troubleshooting](/docs/troubleshooting) — missing requests and logged-out
+  sessions.

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "cdp",
+  "description": "Command-line tools for driving Chrome over the DevTools Protocol.",
+  "colors": {
+    "primary": "#4F46E5"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Start here",
+        "pages": [
+          "docs/index",
+          "docs/quickstart",
+          "docs/tutorial-first-script",
+          "docs/troubleshooting"
+        ]
+      },
+      {
+        "group": "Understand the tools",
+        "pages": [
+          "docs/how-cdp-works"
+        ]
+      },
+      {
+        "group": "Capture and inspect traffic",
+        "pages": [
+          "docs/capturing-traffic",
+          "docs/differential-capture",
+          "docs/churl-proxy"
+        ]
+      },
+      {
+        "group": "Automate the browser",
+        "pages": [
+          "docs/scripting",
+          "docs/plugins",
+          "docs/electron-mcp"
+        ]
+      },
+      {
+        "group": "Work on this repository",
+        "pages": [
+          "docs/testing"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "docs/commands",
+          "docs/known-issues"
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/tmc/cdp"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/tmc/cdp"
+    }
+  }
+}

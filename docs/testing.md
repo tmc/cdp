@@ -1,3 +1,9 @@
+---
+title: Testing
+description: Run the test suites in this repository, including browser-dependent and script fixture tests.
+icon: vial
+---
+
 # Testing Guide
 
 This repository uses ordinary `go test` workflows. Some packages run entirely in-process. Others require a local Chrome or Chromium binary and skip automatically when the browser is unavailable or when tests run in short mode.
@@ -60,7 +66,7 @@ browser:
 go test -tags cdp -p 1 ./cdpscripttest
 ```
 
-See [scripting.md](scripting.md) for writing them, and for the `cdpscripttest`
+See [scripting.md](/docs/scripting) for writing them, and for the `cdpscripttest`
 command's `-i` and `-watch` modes, which are a faster way to debug a failing
 fixture than `go test` is.
 
@@ -156,3 +162,10 @@ go test -short ./...
 ## Notes
 
 - There is no repository `Makefile` or Docker-based test harness in the current tree.
+- The old GitHub Actions-specific instructions that used to live here were stale and have been removed.
+
+## Next steps
+
+- [Write and run scripts](/docs/scripting) — authoring the fixtures this runs.
+- [Troubleshooting](/docs/troubleshooting) — parallelism and browser-discovery
+  failures.

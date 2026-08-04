@@ -1,3 +1,9 @@
+---
+title: Use cdp as an MCP server
+description: Expose the browser to Claude Code, Claude Desktop, and Codex through the cdp MCP server.
+icon: plug
+---
+
 # cdp as an MCP plugin
 
 `cdp` ships an MCP server (`cdp -mcp`) that exposes its Chrome DevTools
@@ -10,9 +16,9 @@ The same server backs three packaging targets:
 
 | Target | Format | Files |
 |---|---|---|
-| Claude Code | repo-as-plugin / marketplace | [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json), [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) |
-| Claude Desktop | MCP bundle (`.mcpb`) | [`plugins/mcpb/`](../plugins/mcpb/) |
-| Codex | `config.toml` | [`plugins/codex/`](../plugins/codex/) |
+| Claude Code | repo-as-plugin / marketplace | [`.claude-plugin/plugin.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/plugin.json), [`.mcp.json`](https://github.com/tmc/cdp/blob/main/.mcp.json), [`.claude-plugin/marketplace.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/marketplace.json) |
+| Claude Desktop | MCP bundle (`.mcpb`) | [`plugins/mcpb/`](https://github.com/tmc/cdp/blob/main/plugins/mcpb/) |
+| Codex | `config.toml` | [`plugins/codex/`](https://github.com/tmc/cdp/blob/main/plugins/codex/) |
 
 ## Prerequisite
 
@@ -44,9 +50,8 @@ branch. For local development, load the plugin directly from a checkout:
 claude --plugin-dir .
 ```
 
-Either way you get the `cdp` MCP server (declared under `mcpServers` in
-[`plugin.json`](../.claude-plugin/plugin.json)) and
-the browser-automation skills under [`skills/`](../skills). The plugin prompts
+Either way you get the `cdp` MCP server (see [`.mcp.json`](https://github.com/tmc/cdp/blob/main/.mcp.json)) and
+the browser-automation skills under [`skills/`](https://github.com/tmc/cdp/blob/main/skills). The plugin prompts
 for a "Run Chrome headless" toggle at enable time (default on); turn it off to
 watch the browser.
 
@@ -61,7 +66,7 @@ npx -y @anthropic-ai/mcpb pack .   # writes cdp-0.1.0.mcpb
 
 Open the `.mcpb` with Claude Desktop and enable it in Settings → Extensions.
 Set "Path to the cdp binary" if your install isn't at the `~/go/bin/cdp`
-default. See [`plugins/mcpb/README.md`](../plugins/mcpb/README.md) for
+default. See [`plugins/mcpb/README.md`](https://github.com/tmc/cdp/blob/main/plugins/mcpb/README.md) for
 customizing the launch (visible browser, capture directory, extra tools).
 
 ## Codex
@@ -70,8 +75,8 @@ customizing the launch (visible browser, capture directory, extra tools).
 codex mcp add cdp -- cdp -mcp -headless
 ```
 
-Or append the block in [`plugins/codex/config.toml`](../plugins/codex/config.toml)
-to `~/.codex/config.toml`. See [`plugins/codex/README.md`](../plugins/codex/README.md).
+Or append the block in [`plugins/codex/config.toml`](https://github.com/tmc/cdp/blob/main/plugins/codex/config.toml)
+to `~/.codex/config.toml`. See [`plugins/codex/README.md`](https://github.com/tmc/cdp/blob/main/plugins/codex/README.md).
 
 ## Launch options
 
@@ -85,3 +90,11 @@ to `~/.codex/config.toml`. See [`plugins/codex/README.md`](../plugins/codex/READ
 - `-no-scrub` to disable secret redaction (on by default).
 
 Run `cdp -help` for the full list.
+
+## Next steps
+
+- [Electron debugging](/docs/electron-mcp) — driving Electron apps over the same
+  server.
+- [Command reference](/docs/commands) — `go doc ./cmd/cdp` for every MCP-related
+  flag.
+- [How cdp works](/docs/how-cdp-works) — what the agent is actually driving.
