@@ -115,9 +115,10 @@ cdp -url https://example.com -har out.har -har-mode simple -timeout 10
 → HAR file saved to: out.har  /  Recorded 1 network requests
 ```
 
-Verified with a browser confirmed listening on 9222. Simple mode records less
-per entry than enhanced — 576 bytes against 3373 for the same page — so when
-the HAR is the deliverable rather than a sanity check, use `chrome-to-har`.
+Verified on both paths: attaching to a browser confirmed listening on 9222,
+and launching one. Simple mode records less per entry than enhanced — 576 bytes
+against roughly 3.4 KB for the same page — so when the HAR is the deliverable
+rather than a sanity check, use `chrome-to-har`.
 
 **Observed**: 2026-08-04, against this tree.
 
