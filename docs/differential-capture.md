@@ -4,9 +4,50 @@ description: Record named captures and compare them to find what changed between
 icon: code-compare
 ---
 
-# Differential Capture Mode
+# Differential capture
 
-Differential capture mode records HAR captures of a page and compares them.
+Differential capture records named captures and compares them, so you can see
+what changed between two runs of the same page rather than reading two archives
+side by side.
+
+## Recording a baseline
+
+```bash
+chrome-to-har -headless -diff-mode -url http://localhost:8099/ -capture-name baseline
+```
+
+```
+Differential mode enabled
+Created capture: baseline (ID: 20260804-150622-04a5c3d6)
+Capture will be completed by the normal HAR recording process
+To compare with another capture, use: -compare-with <capture-id> -baseline 20260804-150622-04a5c3d6
+```
+
+The command prints the exact invocation to compare against. List what you have
+recorded with:
+
+```bash
+chrome-to-har -list-captures
+```
+
+```
+  ID: 20260804-150622-04a5c3d6
+  Name: baseline
+  URL: http://localhost:8099/
+  Timestamp: 2026-08-04 15:06:22
+  Status: recording
+  Entries: 0
+  Size: 0 B
+```
+
+For the full flag list, see `go doc ./cmd/chrome-to-har`.
+
+<Note>
+The recording and listing commands above were executed against this
+repository's build. The comparison, report-format, and significance-level
+behavior described below has not been re-verified in this pass; treat it as the
+feature's own description rather than as observed output.
+</Note>
 
 ## Features
 

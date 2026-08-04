@@ -29,6 +29,9 @@ applications render, and authenticated sessions work.
 
 ## The tools
 
+Commands you run directly. (`native-host` also ships, but Chrome starts it —
+see [Command reference](/docs/commands).)
+
 | Command | Use it for |
 | --- | --- |
 | `cdp` | Interactive and agent-driven automation, capture, extraction, MCP |

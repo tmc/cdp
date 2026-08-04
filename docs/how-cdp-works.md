@@ -96,6 +96,27 @@ where there are already debuggers, libraries, and a type checker. Adding a
 second control-flow language inside the archive would mean maintaining a
 programming language as a side effect of maintaining a browser tool.
 
+## What is stable and what is not
+
+The module has no tagged release. `go install …@latest` resolves to a
+pseudo-version of the default branch, so an upgrade can change behavior without
+a version number changing to warn you. Pin a specific pseudo-version if you
+depend on this in automation.
+
+Within that, the surfaces differ in how settled they are:
+
+- **Settled:** the capture flags on `chrome-to-har` and `cdp`, the fetch and
+  mirroring flags on `churl`, and the script command set. These have tests, and
+  every flag is covered by a documentation test.
+- **Moving:** the MCP tool surface, including the inspection tools behind
+  `-enable-inspect`. Tool names and arguments have changed and may change
+  again.
+- **Known-broken in places:** see [Known issues](/docs/known-issues), which
+  lists open bugs with workarounds rather than pretending they are fixed.
+
+No stability guarantee is offered for the Go packages; they are `internal/`
+where possible for that reason.
+
 ## Documentation lives with the code
 
 Each command's flags are documented in its own `doc.go`, and a test walks the

@@ -54,6 +54,17 @@
       }
     ]
   },
+  "redirects": [
+    { "source": "/docs/README", "destination": "/docs/index" },
+    { "source": "/docs/cdp", "destination": "/docs/commands" },
+    { "source": "/docs/usage", "destination": "/docs/capturing-traffic" },
+    { "source": "/docs/churl", "destination": "/docs/commands" },
+    { "source": "/docs/cdp-profile-har-workflow", "destination": "/docs/capturing-traffic" },
+    { "source": "/docs/langmodel", "destination": "/docs/index" },
+    { "source": "/docs/implementation", "destination": "/docs/how-cdp-works" },
+    { "source": "/docs/planning/:slug*", "destination": "/docs/index" },
+    { "source": "/docs/internal/:slug*", "destination": "/docs/index" }
+  ],
   "navbar": {
     "primary": {
       "type": "github",
