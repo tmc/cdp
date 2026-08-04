@@ -4,7 +4,7 @@ description: Fetch a URL through a real browser so JavaScript runs, then print t
 icon: download
 ---
 
-# `churl` — fetch with a browser behind it
+# churl
 
 `churl` is shaped like `curl`, but every request runs in a real browser. That
 is the whole point: a page that renders its content from JavaScript comes back
@@ -31,8 +31,8 @@ churl -o page.html https://example.com
 ```
 
 `json` returns `url`, `title`, and `content`. `text` is the extracted text, and
-it currently includes the contents of `<style>` elements — a page's CSS appears
-as a line of text near the top. Pipe it through your own filter if that
+it includes the contents of `<style>` elements, so a page's CSS appears as a
+line of text near the top. Pipe it through your own filter if that
 matters.
 
 `--har` works alongside any format and does write the file, unlike
@@ -95,4 +95,4 @@ and an unknown flag exits `2`.
 
 - [churl behind a proxy](/docs/churl-proxy) — proxy, authentication, and bypass.
 - [Capture network traffic](/docs/capturing-traffic) — when the HAR is the goal.
-- [Command reference](/docs/commands) — `go doc ./cmd/churl` for all 83 flags.
+- [Command reference](/docs/commands) — `go doc ./cmd/churl` for every flag.

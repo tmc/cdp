@@ -88,7 +88,8 @@ four empty, so the guard is false and control falls through to a bare return.
 
 **Workaround**: pass `-chrome-path` explicitly instead of disabling discovery.
 
-**Observed**: 2026-08-04, against this tree, with no browser running on 9222.
+**Observed**: 2026-08-04, against this tree, both with and without a browser
+listening on 9222 — the flag disables the action path regardless.
 
 ### 0d. `-har` is discarded when cdp attaches to a running browser
 

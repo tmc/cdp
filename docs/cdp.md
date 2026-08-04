@@ -4,13 +4,13 @@ description: The live browser surface — attach to a running browser or launch 
 icon: terminal
 ---
 
-# `cdp` — generalized browser scripting
+# cdp
 
 `cdp` is the surface you reach for when the work is exploratory: you want to
 look at a page, poke it, and see what comes back. It drives a browser it
 launches, a browser you are already logged into, or a browser on another
-machine, and it exposes the same actions three ways — as flags for one-shot
-use, as an interactive shell, and as MCP tools an agent can call.
+machine, and it exposes the same actions three ways: as flags for one-shot use,
+as an interactive shell, and as MCP tools an agent can call.
 
 ```bash
 cdp -headless -url https://example.com -render body
@@ -69,7 +69,7 @@ every action a silent no-op ([issue 0c](/docs/known-issues)). Pass
 
 `-render` converts a selector's HTML to Markdown, which is usually what you
 want for reading. `-extract` returns structured data and is the one to script
-against — note that it prints a JSON-encoded string, so a consumer unwraps it
+against. Note that it prints a JSON-encoded string, so a consumer unwraps it
 once:
 
 ```bash
@@ -101,8 +101,9 @@ named `shot.png` before giving up.
 Error: [general_error] Screenshot failed: screenshot selector "shot.png": context deadline exceeded
 ```
 
-That took 63 seconds against this tree and exits 1 — the status is honest here,
-unlike issues 0c and 0d. Shorten the wait with `-timeout`.
+That took 63 seconds against this tree and exits 1. The status is honest here,
+unlike issues 0c and 0d. `-timeout` bounds the wait: `-timeout 10` fails in 13
+seconds instead.
 
 ## When to use something else
 
@@ -116,5 +117,5 @@ unlike issues 0c and 0d. Shorten the wait with `-timeout`.
 - [Quickstart](/docs/quickstart) — install and run the first command.
 - [Capture network traffic](/docs/capturing-traffic) — recording what a page fetches.
 - [Use cdp as an MCP server](/docs/plugins) — the agent-facing surface.
-- [Command reference](/docs/commands) — `go doc ./cmd/cdp` for all 71 flags.
+- [Command reference](/docs/commands) — `go doc ./cmd/cdp` for every flag.
 - [Known issues](/docs/known-issues) — what is broken today.

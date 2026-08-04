@@ -4,7 +4,7 @@ description: Run browser scripts under go test — as cdpscript archives through
 icon: flask
 ---
 
-# `cdpscripttest` — Go-native browser testing
+# cdpscripttest
 
 `cdpscripttest` is the testing surface. Its point is that a script you already
 have becomes a test without being rewritten: the archive that reproduced a bug
@@ -34,7 +34,7 @@ func TestLogin(t *testing.T) {
 	err := cdpscripttest.RunCDPScript(t.Context(), "testdata/login.txtar",
 		cdpscripttest.CDPScriptRunOptions{
 			Headless: true,
-			Env:      []string{"BASE_URL=" + srv.URL},
+			Env:      []string{"FIXTURE_BASE_URL=" + srv.URL},
 		})
 	if err != nil {
 		t.Fatal(err)
