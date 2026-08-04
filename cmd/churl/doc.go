@@ -190,7 +190,9 @@ request log, so churl can watch the socket directly.
 	    Proxy credentials. HTTP and HTTPS proxies only: authentication
 	    answers an HTTP 407 challenge, and has no effect on -socks5-proxy.
 	-proxy-bypass hosts
-	    Comma-separated hosts to reach directly.
+	    Comma-separated hosts to reach directly. When -proxy is set and this
+	    is empty, churl passes Chrome "<-loopback>", which disables Chrome's
+	    implicit loopback bypass, so localhost also goes through the proxy.
 
 # Examples
 

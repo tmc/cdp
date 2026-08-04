@@ -1,12 +1,12 @@
 ---
 title: churl behind a proxy
-description: Route churl through HTTP, HTTPS, or SOCKS5 proxies, including authentication and bypass rules.
+description: Route churl through HTTP, HTTPS, or SOCKS5 proxies, with authentication for HTTP and HTTPS and bypass rules for all three.
 icon: shield-halved
 ---
 
 # Proxy Support in churl
 
-The `churl` command supports both HTTP/HTTPS and SOCKS5 proxies, with optional authentication and bypass lists.
+The `churl` command supports both HTTP/HTTPS and SOCKS5 proxies, with authentication for HTTP and HTTPS proxies and bypass lists for all three.
 
 ## Basic Usage
 
@@ -28,7 +28,6 @@ churl --proxy https://proxy.example.com:8080 https://example.com
 ```bash
 # Basic SOCKS5 proxy
 churl --socks5-proxy socks5://proxy.example.com:1080 https://example.com
-
 ```
 
 ## Options
@@ -130,9 +129,20 @@ Error: Failed to navigate to the requested URL.
 ```
 
 Observed against this tree with `churl --proxy http://127.0.0.1:9
-http://localhost:8099/`. Note that `--proxy-bypass` does not rescue a
-loopback URL from a dead proxy: with `--proxy` set, the request fails whether
-or not the target is in the bypass list.
+http://localhost:8099/`.
+
+If a `localhost` URL fails as soon as you set `--proxy`, that is expected and
+fixable: with `--proxy` set and no `--proxy-bypass`, churl passes Chrome
+`--proxy-bypass-list=<-loopback>`, which *disables* Chrome's implicit loopback
+bypass, so even `localhost` is sent to the proxy. Pass an explicit bypass to
+reach loopback directly:
+
+```bash
+churl --proxy http://127.0.0.1:9 --proxy-bypass "localhost,127.0.0.1" http://localhost:8099/
+```
+
+Observed: that command exits 0 and returns the page, while the same command
+without `--proxy-bypass` exits 1.
 
 The causes below are the cases the flags exist to cover; they were not
 individually reproduced, and the exit status will not tell them apart.

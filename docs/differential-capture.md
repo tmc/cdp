@@ -49,6 +49,7 @@ Available captures (7):
   Status: recording
   Entries: 0
   Size: 0 B
+  … 6 more, all in the same state
 ```
 
 Because no HAR is ever written, comparison fails:
