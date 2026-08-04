@@ -184,16 +184,8 @@ churl --proxy http://proxy.example.com:8080 --proxy-bypass httpbin.org --verbose
 
 ## Exit codes
 
-churl does not distinguish failure classes by exit status. Do not branch on a
-specific failure code; there is only success and failure.
-
-- `0`: success
-- `2`: usage error, such as an unknown flag (produced by flag parsing)
-- `1`: everything else, including proxy connection and authentication failures
-
-Verified against this tree: a proxy that refuses the connection
-(`churl --proxy http://127.0.0.1:9 https://example.com`) exits `1`, and an
-unknown flag exits `2`.
+churl does not classify proxy failures by exit status; the contract is
+tool-wide, not proxy-specific. See [churl](/docs/churl#exit-status).
 
 ## Next steps
 

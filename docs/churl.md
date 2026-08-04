@@ -81,7 +81,9 @@ See [Known issues](/docs/known-issues).
 - `1` everything else, including every proxy and navigation failure
 
 There is no finer failure classification; do not branch on a specific code
-beyond these three.
+beyond these three. Verified against this tree: a proxy that refuses the
+connection (`churl --proxy http://127.0.0.1:9 https://example.com`) exits `1`,
+and an unknown flag exits `2`.
 
 ## When to use something else
 

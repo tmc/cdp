@@ -57,9 +57,9 @@ cdp -remote-host localhost -remote-port 9222 -tab <id> -js 'document.title'
 cdp -use-profile Default -url https://app.example.com -shell  # copy of a logged-in profile
 ```
 
-`-use-profile` copies a named Chrome profile into a temporary directory and
-launches against the copy; it does not attach to a running browser using that
-profile. To reach a live logged-in session, use `-remote-host`.
+`-use-profile` launches against a *copy* of a profile; `-remote-host` attaches
+to the live one. The two are not equivalent — see
+[How cdp works](/docs/how-cdp-works).
 
 Do not reach for `-auto-discover=false` to force a launch: it currently makes
 every action a silent no-op ([issue 0c](/docs/known-issues)). Pass

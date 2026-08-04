@@ -18,16 +18,17 @@
         ]
       },
       {
-        "group": "The tools",
+        "group": "Learn a tool end to end",
         "pages": [
           "docs/cdp",
           "docs/scripting",
           "docs/cdpscripttest",
-          "docs/churl"
+          "docs/churl",
+          "docs/churl-proxy"
         ]
       },
       {
-        "group": "Understand the tools",
+        "group": "Understand the model",
         "pages": [
           "docs/how-cdp-works"
         ]
@@ -36,8 +37,7 @@
         "group": "Capture and inspect traffic",
         "pages": [
           "docs/capturing-traffic",
-          "docs/differential-capture",
-          "docs/churl-proxy"
+          "docs/differential-capture"
         ]
       },
       {
