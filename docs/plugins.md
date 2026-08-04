@@ -13,8 +13,8 @@ emulate devices. Captured HAR and source-capture output is secret-redacted by
 default.
 
 The MCP tool surface is still moving: tool names and arguments have changed and
-may change again (see [How cdp works](/docs/how-cdp-works)), and all the open
-bugs in [Known issues](/docs/known-issues) are in these tools. Pin a
+may change again (see [How cdp works](/docs/how-cdp-works)), and most of the
+open bugs in [Known issues](/docs/known-issues) are in these tools. Pin a
 pseudo-version if an agent workflow depends on a specific tool name.
 
 The same server backs three packaging targets:
@@ -47,6 +47,9 @@ The repository is itself a Claude Code plugin and a single-plugin marketplace:
 /plugin marketplace add tmc/cdp
 /plugin install cdp@cdp
 ```
+
+These two commands were not executed for this revision; the plugin files they
+read are present on `main`.
 
 `/plugin marketplace add` reads `marketplace.json` from the repository's default
 branch. For local development, load the plugin directly from a checkout:

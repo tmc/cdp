@@ -187,7 +187,8 @@ request log, so churl can watch the socket directly.
 	-socks5-proxy url
 	    SOCKS5 proxy, for example socks5://proxy.example.com:1080.
 	-proxy-user user:password
-	    Proxy credentials.
+	    Proxy credentials. HTTP and HTTPS proxies only: authentication
+	    answers an HTTP 407 challenge, and has no effect on -socks5-proxy.
 	-proxy-bypass hosts
 	    Comma-separated hosts to reach directly.
 

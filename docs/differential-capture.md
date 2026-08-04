@@ -41,6 +41,7 @@ chrome-to-har -list-captures
 ```
 
 ```
+Available captures (7):
   ID: 20260804-151559-439b8e79
   Name: baseline
   URL: http://localhost:8099/

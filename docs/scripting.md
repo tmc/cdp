@@ -9,7 +9,6 @@ icon: file-code
 New to scripts? Start with the [tutorial](/docs/tutorial-first-script), which builds
 one from scratch. This page is the working reference for the workflow.
 
-
 A script is a txtar archive containing a `main.cdp` file whose commands run in
 order against a browser. The same archive runs three ways: from the command
 line with `cdpscript`, as part of a `cdp` session with `cdp run`, and as a Go
@@ -31,7 +30,7 @@ cdpscript -o ./artifacts -headless script.txtar
 Artifacts such as screenshots and PDFs go to `-o`, and the exit status
 distinguishes a failed assertion (3) from a broken script (1) and a usage error
 (2), so a shell caller can tell "the page was wrong" from "the script was
-wrong".
+wrong". An interrupted run exits 130.
 
 Values containing spaces must be quoted, and URLs containing spaces must be
 percent-encoded — arguments split on whitespace, and an unquoted URL is
@@ -48,8 +47,7 @@ them by relative name. The
 That covers filenames, not URLs: there is no variable holding the temporary
 directory, so a script run by `cdpscript` cannot `goto` an embedded HTML file.
 
-Under `cdpscripttest`, fixtures are served over HTTP and the base address is
-available as `$FIXTURE_BASE_URL`:
+The repository's own fixtures reach a served page through `$FIXTURE_BASE_URL`:
 
 ```
 -- main.cdp --
@@ -60,9 +58,10 @@ click '#submit'
 wait '#result'
 ```
 
-`$FIXTURE_BASE_URL` is set by the test harness. It is empty under a plain
-`cdpscript` run, which turns the `goto` into an invalid URL — see
-[Troubleshooting](/docs/troubleshooting).
+That is an ordinary environment variable, not a feature: the Go test that runs
+these scripts starts a server and passes the address in `Env` (see below).
+Under a plain `cdpscript` run it is unset, which turns the `goto` into an
+invalid URL — see [Troubleshooting](/docs/troubleshooting).
 
 A self-contained script needs no network, which is what makes it usable as a
 test. Scripts that depend on a third-party site belong in the live examples,
@@ -89,20 +88,58 @@ There are deliberately no loops or retries. Anything needing real control flow
 belongs in the shell or the Go test that calls the script, rather than in a
 second language embedded in the script format.
 
+## Two archive dialects
+
+This is the thing to get straight before running anything, because getting it
+wrong produces a passing result rather than an error.
+
+- **`main.cdp` archives** — the dialect this page describes, run by
+  `cdpscript` and, from Go, by `cdpscripttest.RunCDPScript`.
+- **Comment-section archives** — an older dialect where the script body is the
+  txtar *comment* and the commands are `navigate`, `rtc-*`, and similar. These
+  are what the `cdpscripttest` *command* and `cdpscripttest.Test` run;
+  `cdpscripttest/testdata/rtc-*.txt` are examples.
+
+The `cdpscripttest` command executes only the comment section. Handed a
+`main.cdp` archive it finds an empty comment, runs nothing, and prints `ok`:
+
+```bash
+sed 's/Saved Ada/DEFINITELY WRONG/' testdata/interaction/form-submit.txtar > bogus.txtar
+cdpscripttest -v bogus.txtar
+```
+
+```
+=== bogus.txtar
+ok  bogus.txtar
+```
+
+The assertion was falsified and it still passed, because no command ran. Do not
+use the `cdpscripttest` command to check a `main.cdp` archive.
+
 ## Running scripts as tests
 
-`cdpscripttest` runs a directory of scripts under `go test`:
+Run `main.cdp` archives with `RunCDPScript`, supplying the environment
+yourself. `$FIXTURE_BASE_URL` is not set for you — it is an ordinary variable
+that the caller puts in `Env`, which is how the shipped fixtures reach their
+test server (`cdpscripttest/interaction_test.go`):
 
 ```go
-func TestInteraction(t *testing.T) {
-	e := cdpscripttest.NewEngine()
-	baseURL := startTestServer(t)
-	cdpscripttest.Test(t, e, allocCtx, baseURL, "testdata/interaction/*.txtar", nil)
+baseURL := startTestServer(t)
+
+opts := cdpscripttest.CDPScriptRunOptions{
+	Headless: true,
+	Timeout:  20 * time.Second,
+	Env: []string{
+		"FIXTURE_BASE_URL=" + baseURL,
+	},
+}
+if err := cdpscripttest.RunCDPScript(t.Context(), path, opts); err != nil {
+	t.Fatalf("%s: %v", path, err)
 }
 ```
 
-`$FIXTURE_BASE_URL` in a script points at that test server. To run a single
-archive directly rather than a pattern, use `cdpscripttest.RunCDPScript`.
+`cdpscripttest.Test` is the entry point for the other dialect; it does not
+start a server and does not set `$FIXTURE_BASE_URL`.
 
 Browser fixtures are behind the `cdp` build tag so an ordinary `go test ./...`
 does not need a browser:
@@ -111,28 +148,26 @@ does not need a browser:
 go test -tags cdp -p 1 ./cdpscripttest
 ```
 
-See [testing.md](/docs/testing) for why `-p 1` matters.
+See [Testing](/docs/testing) for why `-p 1` matters.
 
 ## Working on a script that fails
 
-The `cdpscripttest` command runs scripts outside `go test`, with the tools you
-want when something is wrong:
+For a `main.cdp` archive, use `cdpscript` — it runs the script body and reports
+real failures:
 
 ```bash
-# Stop at the end of the script and poke at the page
-cdpscripttest -i testdata/interaction/form-submit.txtar
-
 # Watch it happen
-cdpscripttest -headful testdata/interaction/form-submit.txtar
+cdpscript greet.txtar
 
-# Re-run on every edit
-cdpscripttest -watch testdata/interaction/form-submit.txtar
+# Verbose, with artifacts kept
+cdpscript -v -o ./artifacts -headless greet.txtar
 ```
 
-`-i` leaves the page exactly as the script left it and drops you at a `cdp>`
-prompt, which beats adding print statements. For screenshot comparisons,
-`-update-golden` rewrites the baselines once you have confirmed the new
-rendering is correct.
+Drop `-headless` to see the browser. An assertion failure names the file, the
+line, and both sides of the comparison, and exits 3.
+
+The `cdpscripttest` command's `-i`, `-headful`, `-watch`, `-images`, and
+`-update-golden` options apply to comment-section archives.
 
 ## Next steps
 

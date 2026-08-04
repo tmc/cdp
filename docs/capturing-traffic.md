@@ -159,8 +159,8 @@ Streamed NDJSON is one entry per line, so the same filters work with
 
 ## Next steps
 
-- [Differential capture](/docs/differential-capture) — what changed between two runs,
-  rather than what happened in one.
+- [Differential capture](/docs/differential-capture) — the built-in mode does not
+  work; that page carries a manual `jq` diff instead.
 - [How cdp works](/docs/how-cdp-works) — why capture stops when the tool stops, and
   why the two authentication paths differ.
 - [Troubleshooting](/docs/troubleshooting) — missing requests and logged-out

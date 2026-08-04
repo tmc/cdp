@@ -107,12 +107,15 @@ depend on this in automation.
 
 Within that, the surfaces differ in how settled they are:
 
-- **Settled:** the capture flags on `chrome-to-har` and `cdp`, the fetch and
-  mirroring flags on `churl`, and the script command set. These have tests, and
-  every flag is covered by a documentation test.
+- **Settled:** single-URL capture on `chrome-to-har` and `cdp`, the fetch and
+  extraction flags on `churl`, and the script command set. These have tests,
+  and every flag is covered by a documentation test.
 - **Moving:** the MCP tool surface, including the inspection tools behind
   `-enable-inspect`. Tool names and arguments have changed and may change
   again.
+- **Accepted but not implemented:** `churl`'s recursion and mirroring flags,
+  and `chrome-to-har`'s differential capture mode. Both parse, both exit 0, and
+  neither does anything.
 - **Known-broken in places:** see [Known issues](/docs/known-issues), which
   lists open bugs with workarounds rather than pretending they are fixed.
 

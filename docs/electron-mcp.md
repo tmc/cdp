@@ -16,7 +16,7 @@ used here are a moving surface — see
 
 Electron apps have two process types that use different protocols:
 
-- **Renderer** (Chromium): Use `cdp --mcp` with `--remote-port`
+- **Renderer** (Chromium): Use `cdp --mcp` with `--connect-existing --debug-port`
 - **Main process** (Node.js): Use `ndp --mcp` with `--node-port`
 
 ## Finding the ports
@@ -54,7 +54,7 @@ Add both servers to `.mcp.json` for full Electron debugging:
   "mcpServers": {
     "electron-renderer": {
       "command": "cdp",
-      "args": ["--mcp", "--remote-port", "9222", "--headless=false"]
+      "args": ["--mcp", "--connect-existing", "--debug-port", "9222", "--headless=false"]
     },
     "electron-main": {
       "command": "ndp",

@@ -170,7 +170,7 @@ cdpscripttest --url http://localhost:8090 testdata/login.txt
 
 ## What `chrome-to-har` Does
 
-`chrome-to-har` is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, profile-based browsing, or differential capture reports.
+`chrome-to-har` is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, or profile-based browsing. Its differential capture mode is accepted but does not record or compare; see [docs/known-issues.md](docs/known-issues.md).
 
 ## What `cdp` Does
 

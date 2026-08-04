@@ -29,8 +29,6 @@ churl --proxy https://proxy.example.com:8080 https://example.com
 # Basic SOCKS5 proxy
 churl --socks5-proxy socks5://proxy.example.com:1080 https://example.com
 
-# SOCKS5 proxy with authentication
-churl --socks5-proxy socks5://proxy.example.com:1080 --proxy-user username:password https://example.com
 ```
 
 ## Options
@@ -49,14 +47,13 @@ churl --proxy http://proxy.example.com:8080 --proxy-bypass "localhost,*.local,10
 
 ### Authentication
 
-Proxy authentication is supported for both HTTP and SOCKS5 proxies:
+Proxy authentication is supported for HTTP and HTTPS proxies only. It works by
+answering Chrome's HTTP 407 challenge; there is no SOCKS5 credential path in
+this tool, so `--proxy-user` has no effect on a `--socks5-proxy` connection.
 
 ```bash
 # Username and password authentication
 churl --proxy http://proxy.example.com:8080 --proxy-user myuser:mypass https://example.com
-
-# Works with SOCKS5 too
-churl --socks5-proxy socks5://proxy.example.com:1080 --proxy-user myuser:mypass https://example.com
 ```
 
 ## Output Formats with Proxy
@@ -125,6 +122,21 @@ This will show:
 
 ### Common Issues
 
+Every proxy failure exits `1` and prints the same line on stderr, whatever the
+cause:
+
+```
+Error: Failed to navigate to the requested URL.
+```
+
+Observed against this tree with `churl --proxy http://127.0.0.1:9
+http://localhost:8099/`. Note that `--proxy-bypass` does not rescue a
+loopback URL from a dead proxy: with `--proxy` set, the request fails whether
+or not the target is in the bypass list.
+
+The causes below are the cases the flags exist to cover; they were not
+individually reproduced, and the exit status will not tell them apart.
+
 1. **Authentication failures**: Ensure username:password format is correct
 2. **Connection timeouts**: Check proxy server availability
 3. **SSL/TLS issues**: Some proxies may have certificate problems
@@ -158,7 +170,7 @@ churl --proxy http://proxy.example.com:8080 --proxy-bypass httpbin.org --verbose
 - Authentication is handled via Chrome DevTools Protocol
 - Bypass list uses Chrome's `--proxy-bypass-list` flag
 - SOCKS5 support is native to Chrome
-- Proxy authentication works for both HTTP and SOCKS5 proxies
+- Proxy authentication works for HTTP and HTTPS proxies only (HTTP 407 challenge)
 
 ## Exit codes
 

@@ -135,7 +135,7 @@ Then save this beside `greet.txtar`, as `greet_test.go`:
 ```go
 //go:build cdp
 
-package mypkg_test
+package tutdemo_test
 
 import (
 	"testing"
@@ -166,10 +166,11 @@ The `cdp` build tag keeps browser-dependent tests out of an ordinary
 `go test ./...`, and `-p 1` stops several packages from launching browsers at
 once and contending for ports. See [Testing](/docs/testing) for why that matters.
 
-For a suite of scripts rather than one, `cdpscripttest.Test` runs a glob
-against a local HTTP server and exposes its address to scripts as
-`$FIXTURE_BASE_URL`. That variable is provided by the test harness — it is not
-set when you run `cdpscript` directly.
+For a suite of scripts rather than one, loop over a glob and call
+`RunCDPScript` for each. If your fixtures need a server, start one and pass its
+address in `Env` as `FIXTURE_BASE_URL` — nothing sets that variable for you.
+See [Write and run scripts](/docs/scripting), which also explains why the
+`cdpscripttest` *command* must not be used on this kind of archive.
 
 ## Next steps
 
