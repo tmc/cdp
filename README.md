@@ -198,11 +198,16 @@ The main `cdp` command is the broader general-purpose entry point. It goes beyon
 
 ## Automation Stack
 
-`cdp` is the live operator surface. Use it when you need to attach to an existing browser, inspect tabs, observe with screenshots, act with coordinates or element refs, capture HAR/PDF/screenshots, or fall back to raw CDP.
+`cdp` is generalized browser scripting — the live operator surface. Use it when you need to attach to an existing browser, inspect tabs, observe with screenshots, act with coordinates or element refs, capture HAR/PDF/screenshots, or fall back to raw CDP.
 
-`cdpscript` is the durable automation surface. Scripts are txtar archives with `main.cdp`, optional embedded helper files, argv via `ARG1..ARGN`/`ARGC`, environment variables, output artifacts, and distinct exit codes for usage and assertion failures.
+`cdpscript` is Unix-like tooling for browser operations — the durable automation surface. Scripts are txtar archives with `main.cdp`, optional embedded helper files, argv via `ARG1..ARGN`/`ARGC`, environment variables, output artifacts, and distinct exit codes for usage and assertion failures. A script with a `#!/usr/bin/env cdpscript` line and the executable bit is a command in its own right — its comment section becomes `--help` text:
 
-`cdpscripttest` is the Go testing surface. It runs local browser fixtures, screenshot comparisons, network/WebRTC tests, and real `cdpscript` archives under `go test`. Fixtures should avoid third-party network dependencies; authenticated site workflows should live as explicitly live-only examples.
+```bash
+chmod +x greet.cdpscript
+./greet.cdpscript https://example.com
+```
+
+`cdpscripttest` is Go-native browser testing — the testing surface. It runs local browser fixtures, screenshot comparisons, network/WebRTC tests, and real `cdpscript` archives under `go test`. Fixtures should avoid third-party network dependencies; authenticated site workflows should live as explicitly live-only examples.
 
 ## Stability and Compatibility
 

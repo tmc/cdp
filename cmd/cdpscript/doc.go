@@ -13,6 +13,26 @@ Usage:
 
 With - as the script path, cdpscript reads the archive from standard input.
 
+A script can also run itself. Put a shebang line at the top of the archive,
+above the first file marker, name the file with a .cdpscript extension, and
+make it executable:
+
+	#!/usr/bin/env cdpscript
+	# greet - print the title of a page
+	#
+	# usage: greet.cdpscript URL
+
+	-- main.cdp --
+	goto $ARG1
+	title
+
+	$ chmod +x greet.cdpscript
+	$ ./greet.cdpscript https://example.com
+	Example Domain
+
+The rest of that comment section is the script's help text, printed by
+--help. Use "#!/usr/bin/env -S cdpscript -headless" to pass options.
+
 Options:
 
 	-v, -verbose

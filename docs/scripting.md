@@ -36,6 +36,50 @@ Values containing spaces must be quoted, and URLs containing spaces must be
 percent-encoded — arguments split on whitespace, and an unquoted URL is
 truncated at the first space rather than rejected.
 
+## Scripts are executables
+
+A script can carry a shebang line and run as a command in its own right. The
+line lives above the first `-- file --` marker, in the txtar comment section,
+so it is part of the archive rather than something stripped before running:
+
+```
+#!/usr/bin/env cdpscript
+# greet - print the title of a page
+#
+# usage: greet.cdpscript URL
+
+-- main.cdp --
+goto $ARG1
+title
+```
+
+```bash
+chmod +x greet.cdpscript
+./greet.cdpscript https://example.com
+```
+
+```
+Example Domain
+```
+
+Name the file `.cdpscript` rather than `.txtar` when it is meant to be run this
+way. The rest of the comment section is the script's help text, so
+`./greet.cdpscript --help` prints the name, the description, and the usage line
+without running the browser. Combined with argv and exit status, this is what
+makes a script an ordinary Unix tool: it can be dropped on `$PATH`, piped, and
+branched on.
+
+To pass flags to `cdpscript` itself, use `env -S`, which splits the rest of the
+shebang line into separate arguments:
+
+```
+#!/usr/bin/env -S cdpscript -headless
+```
+
+Verified on darwin. A plain `#!/usr/bin/env cdpscript` line is portable; `-S`
+needs a `env` that supports it (GNU coreutils 8.30+, and the BSD `env` on
+macOS).
+
 ## Fixtures travel with the script
 
 Because a txtar archive holds several files, a script can carry what it needs.
@@ -109,6 +153,7 @@ cdpscripttest -v bogus.txtar
 ```
 
 ```
+    using browser: /Applications/Brave Browser.app/…
 === bogus.txtar
 ok  bogus.txtar
 ```
@@ -167,7 +212,9 @@ Drop `-headless` to see the browser. An assertion failure names the file, the
 line, and both sides of the comparison, and exits 3.
 
 The `cdpscripttest` command's `-i`, `-headful`, `-watch`, `-images`, and
-`-update-golden` options apply to comment-section archives.
+`-update-golden` options apply to comment-section archives — the older format
+used by the fixtures under `cdpscripttest/testdata/`, such as `rtc-basic.txt`.
+Compare one against a `main.cdp` archive to tell which kind you have.
 
 ## Next steps
 
