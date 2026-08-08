@@ -163,8 +163,14 @@ go test -short ./...
 
 - There is no repository `Makefile` or Docker-based test harness in the current tree.
 
+This page is about running *this repository's* suite. To use `cdpscripttest`
+from your own module — import path, what the dependency costs, and the
+build-tag arrangement — see
+[Adopting cdpscripttest](/docs/cdpscripttest/adopting).
+
 ## Next steps
 
-- [Write and run scripts](/docs/scripting) — authoring the fixtures this runs.
+- [cdpscripttest](/docs/cdpscripttest) — the testing package end to end.
+- [cdpscript](/docs/scripting) — authoring the fixtures this runs.
 - [Troubleshooting](/docs/troubleshooting) — parallelism and browser-discovery
   failures.

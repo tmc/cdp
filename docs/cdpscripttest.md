@@ -20,11 +20,18 @@ go test -tags cdp -p 1 ./cdpscripttest
 `-p 1` matters — parallel packages contend for the browser and produce failures
 that are about the machine, not the code.
 
-## Running a cdpscript archive from a test
+## Where to go next
 
-This is the path to use for `main.cdp` archives, the dialect `cdpscript` runs.
-`RunCDPScript` executes them through the same runtime, so the test and the
-command agree:
+| You want to | Page |
+|---|---|
+| Use this from your own module | [Adopting cdpscripttest](/docs/cdpscripttest/adopting) |
+| Write fixtures, and pick the right dialect | [Writing fixtures](/docs/cdpscripttest/fixtures) |
+| Compare screenshots across runs | [Visual testing](/docs/cdpscripttest/visual) |
+| Add app-specific commands, own the server | [Extending the engine](/docs/cdpscripttest/extending) |
+| Turn a run into a readable artifact | [Reports and artifacts](/docs/cdpscripttest/reports) |
+| Build a product with an agent driving the browser | [Agentic workflows](/docs/cdpscripttest/agentic) |
+
+## The shortest useful test
 
 ```go
 func TestLogin(t *testing.T) {
@@ -42,27 +49,13 @@ func TestLogin(t *testing.T) {
 }
 ```
 
-`CDPScriptRunOptions` also carries `Args` (exposed as `ARG1..ARGN` and `ARGC`),
-`OutputDir` for artifacts, `Timeout`, `Verbose`, and `TabID`/`Port` to attach to
-an existing tab instead of launching one. See `go doc ./cdpscripttest
-CDPScriptRunOptions`.
+`RunCDPScript` is the path for `main.cdp` archives — the dialect `cdpscript`
+runs — and it executes them through that same runtime, so the test and the
+command cannot drift apart.
 
 Passing a fixture server's address through `Env` is the normal way a script
 reaches a page: there is no variable holding the archive's temporary directory,
 so a script cannot `goto` a file embedded beside it.
-
-## Running a directory of fixtures
-
-`Test` discovers archives by glob and runs each as a parallel subtest with its
-own tab and its own temporary working directory:
-
-```go
-e := cdpscripttest.NewEngine()
-cdpscripttest.Test(t, e, allocCtx, srv.URL, "testdata/*.txt", nil)
-```
-
-`allocCtx` is a chromedp allocator context from `chromedp.NewExecAllocator`,
-and `baseURL` is prepended to the paths in `navigate` commands.
 
 ## Two dialects, and the one that bites
 
@@ -75,17 +68,21 @@ line.
 Handed a `main.cdp` archive, the `cdpscripttest` command finds an empty comment
 section, runs nothing, and prints `ok`. A falsified assertion still passes. Use
 `RunCDPScript` for those archives and keep the command for comment-section
-fixtures. [Write and run scripts](/docs/scripting) shows the reproduction.
+fixtures. [Writing fixtures](/docs/cdpscripttest/fixtures) shows both side by
+side.
 
 ## Fixtures should not need the network
 
 A test that depends on a third-party site fails for reasons that have nothing
 to do with the code. Serve what the script needs from the test, and keep
 workflows against real sites as explicitly live-only examples.
+[Extending the engine](/docs/cdpscripttest/extending) shows how to make the
+fixture own its server so this is automatic.
 
 ## Next steps
 
+- [Adopting cdpscripttest](/docs/cdpscripttest/adopting) — using it from another module.
 - [Tutorial: your first script](/docs/tutorial-first-script) — write a script, break it, run it as a test.
-- [Write and run scripts](/docs/scripting) — the script format and the dialect split.
+- [cdpscript](/docs/scripting) — the script format and the dialect split.
 - [Testing](/docs/testing) — running this repository's own suite.
 - `go doc ./cdpscripttest` — the command set, conditions, and every option.

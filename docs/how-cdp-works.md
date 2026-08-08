@@ -118,8 +118,12 @@ Within that, the surfaces differ in how settled they are:
 - **Known-broken in places:** see [Known issues](/docs/known-issues), which
   lists open bugs with workarounds rather than pretending they are fixed.
 
-No stability guarantee is offered for the Go packages; they are `internal/`
-where possible for that reason.
+Most Go packages are `internal/` precisely so that no stability guarantee is
+needed. The exceptions are deliberate: `cdpscript` and `cdpscripttest` are
+importable because running and testing scripts from another module is the
+point. They are still pre-1.0 — pin a pseudo-version rather than tracking the
+branch. See [Adopting cdpscripttest](/docs/cdpscripttest/adopting) for what the
+dependency pulls in.
 
 ## Documentation lives with the code
 

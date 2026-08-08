@@ -23,9 +23,20 @@
         "pages": [
           "docs/cdp",
           "docs/scripting",
-          "docs/cdpscripttest",
           "docs/churl",
           "docs/churl-proxy"
+        ]
+      },
+      {
+        "group": "Test with cdpscripttest",
+        "pages": [
+          "docs/cdpscripttest",
+          "docs/cdpscripttest/adopting",
+          "docs/cdpscripttest/fixtures",
+          "docs/cdpscripttest/visual",
+          "docs/cdpscripttest/extending",
+          "docs/cdpscripttest/reports",
+          "docs/cdpscripttest/agentic"
         ]
       },
       {

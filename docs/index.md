@@ -63,6 +63,8 @@ cdpscripttest.RunCDPScript(t.Context(), "greet.txtar", opts)
 ```
 
 → [The `cdpscripttest` guide](/docs/cdpscripttest) ·
+[Use it from your module](/docs/cdpscripttest/adopting) ·
+[Agentic workflows](/docs/cdpscripttest/agentic) ·
 [Testing this repository](/docs/testing)
 
 ## I want to…
