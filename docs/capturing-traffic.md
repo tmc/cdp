@@ -4,7 +4,7 @@ description: Record HAR and streaming captures, including authenticated sessions
 icon: network-wired
 ---
 
-# Capturing network traffic
+# Capture network traffic
 
 Three commands in this repository capture traffic, and which one you want
 depends on how much control you need over the session:
@@ -75,14 +75,11 @@ cdp -harl -harl-file session.har.jsonl
 `cdp -harl` writes to `output.har.jsonl` by default. Pass `-harl-file -` to
 stream to stdout, which is what you want when piping into `jq`.
 
-<Warning>
-`cdp -har` is reliable only when cdp launches the browser itself. When
-auto-discovery finds a browser already listening on the debug port — the
-default when one is running — `cdp -url … -har out.har` prints `Recording
-network traffic to:`, exits 0, and writes no file. Add `-har-mode simple`,
-which writes the file on both paths, or use `chrome-to-har` when the HAR is the
-deliverable. See [issue 0d](/docs/known-issues).
-</Warning>
+`cdp -har` writes the file whether cdp launches the browser or attaches to one
+already listening on the debug port. `-har-mode` selects how much it records:
+`enhanced`, the default, captures roughly 3.4 KB per entry against `simple`'s
+576 bytes for the same page. Reach for `chrome-to-har` when the HAR is the
+deliverable rather than a sanity check.
 
 ## Authenticated sessions
 
@@ -168,8 +165,8 @@ Streamed NDJSON is one entry per line, so the same filters work with
 
 ## Next steps
 
-- [Differential capture](/docs/differential-capture) — the built-in mode does not
-  work; that page carries a manual `jq` diff instead.
+- [Differential capture](/docs/differential-capture) — comparing two captures of
+  the same page.
 - [How cdp works](/docs/how-cdp-works) — why capture stops when the tool stops, and
   why the two authentication paths differ.
 - [Troubleshooting](/docs/troubleshooting) — missing requests and logged-out

@@ -47,9 +47,8 @@ cdp -shell
 ## Where the browser comes from
 
 By default cdp *discovers* a browser: if one is already listening on the debug
-port it attaches to that, otherwise it launches its own. This is convenient and
-occasionally surprising, because the two paths do not behave identically — see
-[issue 0d](/docs/known-issues), where `-har` is dropped on the attach path.
+port it attaches to that, otherwise it launches its own. Which path you get
+therefore depends on what happens to be running, so pin it when that matters.
 
 ```bash
 cdp -remote-host localhost -remote-port 9222 --list-tabs   # what is out there
@@ -61,9 +60,11 @@ cdp -use-profile Default -url https://app.example.com -shell  # copy of a logged
 to the live one. The two are not equivalent — see
 [How cdp works](/docs/how-cdp-works).
 
-Do not reach for `-auto-discover=false` to force a launch: it currently makes
-every action a silent no-op ([issue 0c](/docs/known-issues)). Pass
-`-chrome-path` instead.
+`-auto-discover=false` forces a launch: cdp ignores any browser already
+listening, resolves an installed executable, and starts a fresh one. That is
+what you want for a reproducible capture. If no browser can be found it exits 3
+with `No browser executable found` rather than proceeding. Pass `-chrome-path`
+to name the executable yourself.
 
 ## Output shapes
 
@@ -101,9 +102,8 @@ named `shot.png` before giving up.
 Error: [general_error] Screenshot failed: screenshot selector "shot.png": context deadline exceeded
 ```
 
-That took 63 seconds against this tree and exits 1. The status is honest here,
-unlike issues 0c and 0d. `-timeout` bounds the wait: `-timeout 10` fails in 13
-seconds instead.
+That took 63 seconds against this tree and exits 1. `-timeout` bounds the wait:
+`-timeout 10` fails in 13 seconds instead.
 
 ## When to use something else
 

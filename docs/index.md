@@ -48,7 +48,7 @@ title
 ./greet.cdpscript https://example.com    # or: cdpscript -o ./artifacts greet.cdpscript
 ```
 
-→ [Write and run scripts](/docs/scripting) ·
+→ [cdpscript](/docs/scripting) ·
 [Tutorial](/docs/tutorial-first-script)
 
 ## `cdpscripttest` — Go-native browser testing
@@ -73,8 +73,8 @@ cdpscripttest.RunCDPScript(t.Context(), "greet.txtar", opts)
 | Learn the idioms by building something small | [Tutorial: your first script](/docs/tutorial-first-script) |
 | Understand how these tools fit together | [How cdp works](/docs/how-cdp-works) |
 | Record network traffic, including behind a login | [Capture network traffic](/docs/capturing-traffic) |
-| Find what changed between two page loads | [Differential capture](/docs/differential-capture) — not implemented; use the `jq` workaround there |
-| Automate a browser task repeatably | [Write and run scripts](/docs/scripting) |
+| Find what changed between two page loads | [Differential capture](/docs/differential-capture) |
+| Automate a browser task repeatably | [cdpscript](/docs/scripting) |
 | Let an AI agent drive the browser | [Use cdp as an MCP server](/docs/plugins) |
 | Debug an Electron application | [Electron debugging](/docs/electron-mcp) |
 | Fetch through a proxy | [churl behind a proxy](/docs/churl-proxy) |
@@ -90,7 +90,7 @@ ships, but Chrome starts it — see [Command reference](/docs/commands).)
 
 | Command | Use it for |
 | --- | --- |
-| `chrome-to-har` | One-shot HAR capture (differential capture is accepted but does not work) |
+| `chrome-to-har` | One-shot HAR capture, plus differential capture |
 | [`churl`](/docs/churl) | Fetching a URL with JavaScript executed |
 | `chdb` | Debugging a page: breakpoints, DOM, heap, tracing |
 | `ndp` | Debugging Node.js and V8 |

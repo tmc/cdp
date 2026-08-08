@@ -85,13 +85,10 @@ go install github.com/tmc/cdp/cmd/chrome-to-har@latest
 chrome-to-har --url https://example.com --output out.har
 ```
 
-Use `--shell` when you want to browse interactively while recording. Pass
-`--har-mode simple`: the default enhanced mode silently discards the HAR when
-cdp attaches to a browser that is already running (see
-[docs/known-issues.md](docs/known-issues.md)).
+Use `--shell` when you want to browse interactively while recording:
 
 ```bash
-cdp --url https://example.com --har out.har --har-mode simple --shell
+cdp --url https://example.com --har out.har --shell
 ```
 
 Evaluate JavaScript in a page:
@@ -167,7 +164,7 @@ cdpscripttest --url http://localhost:8090 testdata/login.txt
 
 ## What `chrome-to-har` Does
 
-`chrome-to-har` is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, or profile-based browsing. Its differential capture mode is accepted but does not record or compare; see [docs/known-issues.md](docs/known-issues.md).
+`chrome-to-har` is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, profile-based browsing, or differential capture that compares two runs of the same page.
 
 ## What `cdp` Does
 

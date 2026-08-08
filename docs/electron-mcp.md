@@ -4,7 +4,7 @@ description: Attach to and debug Electron applications over the DevTools Protoco
 icon: atom
 ---
 
-# Electron MCP debugging
+# Electron debugging
 
 <Note>
 The flows on this page are derived from the tools' documented capabilities.

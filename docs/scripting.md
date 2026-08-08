@@ -1,11 +1,10 @@
 ---
-title: Write and run scripts
-sidebarTitle: cdpscript
+title: cdpscript
 description: Write txtar automation scripts, pass them arguments, run them as Go tests, and debug the ones that fail.
 icon: file-code
 ---
 
-# Writing and running scripts
+# cdpscript
 
 New to scripts? Start with the [tutorial](/docs/tutorial-first-script), which builds
 one from scratch. This page is the working reference for the workflow.

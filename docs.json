@@ -4,7 +4,8 @@
   "name": "cdp",
   "description": "Command-line tools for driving Chrome over the DevTools Protocol.",
   "colors": {
-    "primary": "#4F46E5"
+    "primary": "#4F46E5",
+    "light": "#818CF8"
   },
   "navigation": {
     "groups": [

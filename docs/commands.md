@@ -13,7 +13,7 @@ network and works against the version you have checked out.
 | Command | Reference | Covers |
 | --- | --- | --- |
 | `cdp` | `go doc ./cmd/cdp` | Automation, capture, extraction, MCP, the interactive shell |
-| `chrome-to-har` | `go doc ./cmd/chrome-to-har` | HAR capture, filtering, blocking, waiting (differential capture is not implemented) |
+| `chrome-to-har` | `go doc ./cmd/chrome-to-har` | HAR capture, filtering, blocking, waiting, differential capture |
 | `churl` | `go doc ./cmd/churl` | Fetching, output formats, WebSockets (recursion and mirroring are not implemented) |
 | `chdb` | `go doc ./cmd/chdb` | Page debugging: breakpoints, DOM, network, heap, tracing |
 | `ndp` | `go doc ./cmd/ndp` | Node.js and V8 debugging |
@@ -61,6 +61,6 @@ reference, including the txtar layout and the full command list, is in
 
 ## Next steps
 
-- [Write and run scripts](/docs/scripting) — using the script commands in practice.
+- [cdpscript](/docs/scripting) — using the script commands in practice.
 - [Troubleshooting](/docs/troubleshooting) — when a documented flag does not behave
   as expected.

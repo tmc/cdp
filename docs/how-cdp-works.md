@@ -113,9 +113,8 @@ Within that, the surfaces differ in how settled they are:
 - **Moving:** the MCP tool surface, including the inspection tools behind
   `-enable-inspect`. Tool names and arguments have changed and may change
   again.
-- **Accepted but not implemented:** `churl`'s recursion and mirroring flags,
-  and `chrome-to-har`'s differential capture mode. Both parse, both exit 0, and
-  neither does anything.
+- **Accepted but not implemented:** `churl`'s recursion and mirroring flags.
+  They parse, churl exits 0, and nothing is written.
 - **Known-broken in places:** see [Known issues](/docs/known-issues), which
   lists open bugs with workarounds rather than pretending they are fixed.
 
@@ -134,5 +133,5 @@ explain workflows and link to `go doc`. When a guide and `go doc` disagree,
 
 - [Capture network traffic](/docs/capturing-traffic) — the waiting and authentication
   ideas above, applied.
-- [Write and run scripts](/docs/scripting) — the command set and the debugging loop.
+- [cdpscript](/docs/scripting) — the command set and the debugging loop.
 - [Command reference](/docs/commands) — where each command's flags are documented.

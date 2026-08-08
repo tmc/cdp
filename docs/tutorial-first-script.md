@@ -169,12 +169,12 @@ once and contending for ports. See [Testing](/docs/testing) for why that matters
 For a suite of scripts rather than one, loop over a glob and call
 `RunCDPScript` for each. If your fixtures need a server, start one and pass its
 address in `Env` as `FIXTURE_BASE_URL` — nothing sets that variable for you.
-See [Write and run scripts](/docs/scripting), which also explains why the
+See [cdpscript](/docs/scripting), which also explains why the
 `cdpscripttest` *command* must not be used on this kind of archive.
 
 ## Next steps
 
-- [Write and run scripts](/docs/scripting) — the full command set, arguments, and
+- [cdpscript](/docs/scripting) — the full command set, arguments, and
   the debugging workflow for a script that misbehaves.
 - [Capture network traffic](/docs/capturing-traffic) — record what the page requested
   while your script drove it.
