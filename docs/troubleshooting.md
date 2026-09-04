@@ -142,10 +142,12 @@ See [How cdp works](/docs/how-cdp-works) for why the two differ.
 
 ## Browser tests fail only in a full run
 
-Run them with `-p 1`:
+For package-level browser contention, run with `-p 1`. For `cdpscripttest`
+fixtures, add `-parallel 1` to serialize its subtests:
 
 ```bash
 go test -p 1 ./...
+go test -p 1 -parallel 1 -tags cdp ./cdpscripttest
 ```
 
 Go tests different packages in parallel by default, and several packages each

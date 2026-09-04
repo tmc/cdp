@@ -21,13 +21,13 @@ go test -p 1 ./...
 go test -p 1 ./cmd/... ./internal/browser/...
 
 # Browser script fixtures, which are behind a build tag
-go test -tags cdp -p 1 ./cdpscripttest
+go test -tags cdp -p 1 -parallel 1 ./cdpscripttest
 ```
 
-Use `-p 1` for anything that drives a browser. Go runs different packages in
-parallel by default, and several packages each launching Chrome will contend
-for the same profile directories and ports. Failures that appear only under a
-full-parallelism run are usually this, not a regression.
+Use `-p 1` when several browser-driving packages run together. For the
+`cdpscripttest` fixture package, also use `-parallel 1`: its `t.Parallel`
+subtests launch Chrome concurrently, and `-p 1` serializes packages, not
+subtests.
 
 ## Test Categories
 
@@ -63,7 +63,7 @@ behind the `cdp` build tag so a default `go test ./...` does not need a
 browser:
 
 ```bash
-go test -tags cdp -p 1 ./cdpscripttest
+go test -tags cdp -p 1 -parallel 1 ./cdpscripttest
 ```
 
 See [scripting.md](/docs/scripting) for writing them, and for the `cdpscripttest`
@@ -158,6 +158,59 @@ Use short mode:
 ```bash
 go test -short ./...
 ```
+
+## Updating cdproto
+
+The DevTools protocol changes with Chrome, and the generated `cdproto`
+bindings follow it. Most of that lands safely: a command whose signature
+changed, or that was removed, breaks the build. What does not break the build
+is a call made by *raw string* rather than through a binding — it compiles,
+ships, and fails at run time with `-32601 method not found` against every
+browser and every version. Nothing catches it, forever.
+
+`internal/cdpproto` closes that gap. `methods.txt` is a committed list of every
+command and event the pinned `cdproto` declares, and two tests use it:
+
+- `TestNoUnknownProtocolMethods` scans every non-test Go file for string
+  literals shaped like a method name and fails on any the protocol does not
+  have.
+- `TestSnapshotIsCurrent` fails when `methods.txt` no longer matches the
+  `cdproto` in `go.mod` — which is precisely the moment a dependency bump needs
+  a human to look at it.
+
+The update procedure:
+
+```bash
+go get -u github.com/chromedp/cdproto github.com/chromedp/chromedp
+go generate ./internal/cdpproto
+git diff internal/cdpproto/methods.txt
+```
+
+That diff is the point of the exercise. It lists exactly which commands and
+events appeared and disappeared, and it is what drives the rest of the update:
+
+1. **Removed names** — anything the diff deletes that the tree still calls will
+   fail `TestNoUnknownProtocolMethods`. Delete the call; a removed method has no
+   working fallback.
+2. **Added names** — decide whether the new capability should be exposed as a
+   `cdp` command, a `cdpscript` command, or not at all. Most additions are not
+   worth surfacing.
+3. **Docs and skills** — if step 2 changed a tool's surface, update the page
+   under `docs/` and the matching `skills/*/SKILL.md` in the same commit. The
+   doc-sync tests already couple these: a flag or command added without its
+   documentation fails `internal/docscan`.
+
+Then run the browser suite, because protocol changes surface as behavior
+changes rather than compile errors:
+
+```bash
+go test -p 1 -parallel 1 -tags cdp ./cdpscripttest -count=1
+```
+
+Finally, a name absent from `methods.txt` is not always new. It may never have
+existed, or it may have been removed. Either way the call fails at run time
+with `-32601` against every browser, so the fix is to delete it, not to wait
+for the protocol to catch up.
 
 ## Notes
 

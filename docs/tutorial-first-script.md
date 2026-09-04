@@ -153,7 +153,7 @@ func TestGreet(t *testing.T) {
 ```
 
 ```bash
-go test -tags cdp -p 1 -run TestGreet ./...
+go test -tags cdp -p 1 -parallel 1 -run TestGreet ./...
 ```
 
 ```
@@ -163,8 +163,9 @@ ok  	tutdemo	1.842s
 The `tutdemo` in that line is the module name you passed to `go mod init`.
 
 The `cdp` build tag keeps browser-dependent tests out of an ordinary
-`go test ./...`, and `-p 1` stops several packages from launching browsers at
-once and contending for ports. See [Testing](/docs/testing) for why that matters.
+`go test ./...`. `-p 1` stops several packages from launching browsers at once;
+`-parallel 1` also serializes fixtures inside one package. See
+[Testing](/docs/testing) for why that matters.
 
 For a suite of scripts rather than one, loop over a glob and call
 `RunCDPScript` for each. If your fixtures need a server, start one and pass its

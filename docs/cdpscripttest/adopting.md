@@ -103,7 +103,7 @@ mid-run undercounts failures.
 ```bash
 go build ./...
 go vet -tags cdp ./path/to/pkg
-go test -tags cdp -p 1 -run TestCDPScript ./path/to/pkg -v
+go test -tags cdp -p 1 -parallel 1 -run TestCDPScript ./path/to/pkg -v
 ```
 
 The third command is the only one that proves anything, and only if its output

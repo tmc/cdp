@@ -116,8 +116,8 @@ one browser. That is right when fixtures are independent and wrong when they
 share mutable server state — one script's writes become another's flake.
 
 **`-p 1` does not fix this.** It serializes *packages*, not the subtests inside
-one. Reach for `RunFiles`, which runs files in order and owns the allocator
-lifecycle:
+one. Use `-parallel 1` to serialize test fixtures, or reach for `RunFiles`,
+which runs files in order and owns the allocator lifecycle:
 
 ```go
 files, err := cdpscripttest.ExpandGlobs([]string{"testdata/cdp/*.txt"})

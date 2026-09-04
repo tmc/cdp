@@ -38,20 +38,27 @@ w.Update(cdpscripttest.ScriptReport{
 still leaves a readable report covering what completed. `GenerateCombinedReport`
 writes them all at once when you already have the full set.
 
-The CLI exposes the same thing: `-emit-cdp-report` writes `report.md` into the
-artifact directory, and `-emit-cdp-report-combined` merges them.
+For Go tests, the compatibility flags `-emit-cdp-report` and
+`-emit-cdp-report-combined` write Markdown reports into the normal artifact
+tree. For a self-contained report tree with native HTML, use:
+
+```bash
+go test -p 1 -parallel 1 -tags cdp ./cdpscripttest \
+  -cdp-report-dir=./report \
+  -emit-cdp-report-html \
+  -emit-cdp-report-combined
+```
+
+This writes `index.md` and `index.html` at `./report`, with each fixture's
+`report.md`, `report.html`, and existing artifacts in `./report/<fixture>/`.
+`-cdp-report-dir` takes precedence over the usual artifact-root selection.
+`-emit-cdp-report-html` writes HTML only when `-cdp-report-dir` is set.
 
 ## Rendering to HTML
 
-Markdown reports reference the images beside them, so rendering needs the
-artifacts copied along:
-
-```bash
-md2html -html ./report-html -index report.md ./report-root
-```
-
-Copy every non-`.md`/`.txt` file from the report root into the HTML root
-afterwards, preserving relative paths, or the images will 404.
+`cdpscripttest/report` renders HTML directly with `html/template`. HTML pages
+use relative links to the existing artifact tree, so no converter or asset-copy
+step is required.
 
 ## What ends up in a report, and what to redact
 

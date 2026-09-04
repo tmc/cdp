@@ -19,9 +19,10 @@ Options: `--threshold N` is the maximum allowed diff percent (default 5), and
 
 Related commands: `screenshot [file]` for a full-page PNG, `screenshot-sel
 [--padding N] <sel> [file]` for one element, and `screenrecord start|stop` to
-write an animated GIF of a tab. If a script fails while recording,
-cdpscripttest stops the recording during cleanup and leaves the GIF path in the
-command log.
+write an animated GIF, PNG, numbered PNG frames, or WebM of a tab. WebM uses
+`ffmpeg` from `PATH`; the other formats have no external dependency. If a
+script fails while recording, cdpscripttest stops the recording during cleanup
+and leaves the artifact path in the command log.
 
 ## The first run always passes
 
@@ -79,7 +80,7 @@ Baselines live in the artifact directory, which is resolved in this order:
 Environment variables take precedence over their flag counterparts.
 
 ```bash
-CDPSCRIPTTEST_ARTIFACTS=./out go test -tags cdp -p 1 ./...
+CDPSCRIPTTEST_ARTIFACTS=./out go test -tags cdp -p 1 -parallel 1 ./...
 # ./out/fleet-view/fleet-full-page.png
 ```
 

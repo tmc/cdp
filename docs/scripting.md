@@ -195,10 +195,10 @@ Browser fixtures are behind the `cdp` build tag so an ordinary `go test ./...`
 does not need a browser:
 
 ```bash
-go test -tags cdp -p 1 ./cdpscripttest
+go test -tags cdp -p 1 -parallel 1 ./cdpscripttest
 ```
 
-See [Testing](/docs/testing) for why `-p 1` matters.
+See [Testing](/docs/testing) for why `-parallel 1` matters for fixtures.
 
 ## Working on a script that fails
 

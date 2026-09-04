@@ -14,11 +14,11 @@ Browser-backed tests sit behind a build tag, so an ordinary `go test ./...`
 needs no browser at all:
 
 ```bash
-go test -tags cdp -p 1 ./cdpscripttest
+go test -tags cdp -p 1 -parallel 1 ./cdpscripttest
 ```
 
-`-p 1` matters — parallel packages contend for the browser and produce failures
-that are about the machine, not the code.
+`-parallel 1` matters — this package runs fixtures as parallel subtests, and
+`-p 1` serializes packages rather than those subtests.
 
 ## Where to go next
 
