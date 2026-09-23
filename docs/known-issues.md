@@ -6,9 +6,48 @@ icon: triangle-exclamation
 
 # Known issues
 
-Open bugs across the repository, currently all in the MCP tools.
+Open bugs and limitations in the MCP tools, and the issues fixed since they were
+reported.
 
 ## Resolved Issues
+
+### Many MCP tools failed with "invalid context"
+
+A cdproto command's `Do` needs a context that carries an executor, which only
+`chromedp.Run` attaches. The emulation tools, `handle_dialog`, `upload_file`
+and `scroll` by @ref, `stop_trace`, `get_cookies`, `set_cookie`,
+`load_state`, `screenshot` with `annotate`, and cdpscript's `cookie` command
+called `Do` on the tab context and failed. `save_state` ignored the error and
+saved no cookies, and `page_snapshot` fell back to its JavaScript snapshot,
+whose @refs cannot drive `focus`, `upload_file`, or `scroll`. Request
+intercepts never continued a paused request, so every matching load hung.
+
+Each call now runs through `chromedp.Run`.
+
+**Files**: `cmd/cdp/mcp_*_tools.go`, `cdpscript/engine.go`,
+`cmd/cdp/mcp_executor_tools_test.go` (`TestToolsRunAsBrowserActions`)
+
+### click hung on elements that trigger navigation
+
+Not reproducible: `click` on a link, a slow link, a form submit button, a
+button that assigns `location`, and a button that replaces the DOM each
+returned without hanging, as did a second click during a navigation. The hangs observed earlier
+coincided with test runs killing every headless browser on the machine.
+The same check found `hover`, `focus` and drag by @ref, and `press_key Enter`
+broken; they are fixed.
+
+**Files**: `cmd/cdp/mcp_input_tools.go`, `cmd/cdp/mcp_click_navigate_test.go`
+(`TestInteractionNavigates`)
+
+### Coverage on minimal-JS pages returned an unexplained empty result
+
+V8 precise coverage records only JavaScript that runs after `start_coverage`,
+and skips scripts with no URL or a `data:` URL. A server-rendered page with
+little script returned zero files and no explanation. The tool descriptions
+now say this, and an empty `get_coverage` result carries a note: reload or
+interact with the page after `start_coverage`.
+
+**Files**: `cmd/cdp/mcp_source_tools.go`
 
 ### click/type_text/hover/focus/press_key timeout units ambiguous
 
@@ -91,36 +130,32 @@ https://example.com` prints `flag provided but not defined: -r` and exits 2.
 
 ## Active Issues
 
-### 1. click can hang on elements that trigger navigation
+### 1. A dialog opened by a click handler blocks the click
 
-**Symptom**: `click` on a link that navigates the page may hang if the navigation changes the DOM before chromedp's click action completes. The element becomes stale mid-action.
+**Symptom**: `click` on an element whose handler calls `alert`, `confirm`, or
+`prompt` does not return until its timeout, because the page is paused on the
+dialog.
 
-**Workaround**: Use `evaluate` with `document.querySelector('a').click()` for navigation-triggering clicks, or use `navigate` directly if the URL is known.
+**Workaround**: open the dialog asynchronously and answer it with
+`handle_dialog`: `evaluate` with
+`setTimeout(() => document.querySelector('#btn').click(), 0)`, then
+`handle_dialog`.
 
-**Files**: the `click` tool in `cmd/cdp/mcp_tools.go`
+**Files**: the `click` tool in `cmd/cdp/mcp_input_tools.go`
 
-### 2. Coverage snapshot on minimal-JS pages returns empty
+### 2. extension_console/extension_evaluate fail for DevTools-only extensions
 
-**Symptom**: `get_coverage` after `start_coverage` on server-rendered pages (e.g., Hacker News) returns 0 files because there's little/no JS to profile.
+**Symptom**: `extension_console` and `extension_evaluate` fail on an
+extension that has a `devtools_page` but no background service worker, such
+as `extension/coverage`. The error names this case.
 
-**Not a bug**: V8 coverage only tracks JavaScript execution.
+**Root cause**: such an extension has a CDP target only as the
+`chrome-extension://<id>/devtools.html` frame, which exists only while a
+DevTools window is open. An idle MV3 service worker likewise has no target
+until it wakes.
 
-**Observed**: 2026-04-05 on news.ycombinator.com.
+**Workaround**: run a headed browser with DevTools open, for example with
+`--auto-open-devtools-for-tabs`. There is no workaround in headless mode.
 
-### 3. extension_console/extension_evaluate fail for devtools-only extensions
+**Files**: `cmd/cdp/mcp_extension_tools.go`
 
-**Symptom**: "no target found for extension" when calling `extension_console` or `extension_evaluate` on a DevTools panel extension (such as `extension/coverage`).
-
-**Root cause**: DevTools-only extensions (with `devtools_page` but no `background` service worker) don't create CDP-visible targets. There's no `chrome-extension://` target to attach to.
-
-**Workaround**: Run a headed browser and open DevTools; the extension's target exists only while a DevTools window is open. The error now says so when the extension is installed but has no target.
-
-**Observed**: 2026-04-05, A998 extension test. Extension ID agmhhbefggjmejggmflmppmacnbmhnne.
-
-## Next steps
-
-- [Troubleshooting](/docs/troubleshooting) — symptoms that have a workaround today.
-- [How cdp works](/docs/how-cdp-works) — which surfaces are settled and which
-  are still moving.
-- [Command reference](/docs/commands) — the documented behavior these deviate
-  from.
