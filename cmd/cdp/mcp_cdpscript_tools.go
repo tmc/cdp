@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,7 +64,7 @@ func registerCDPScriptTools(server *mcp.Server, s *mcpSession) {
 			ExitCode: cdpscript.ExitCode(err),
 		}
 		if err != nil {
-			return &mcp.CallToolResult{IsError: true}, out, nil
+			return scriptErrorResult(out)
 		}
 		return nil, out, nil
 	})
@@ -73,15 +74,28 @@ func registerCDPScriptTools(server *mcp.Server, s *mcpSession) {
 		Description: "Validate a cdpscript script without starting a browser or executing actions. Provide path or script; script may be txtar or plain .cdp.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input cdpscriptInput) (*mcp.CallToolResult, map[string]any, error) {
 		text, name, err := cdpscriptInputText(input)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true}, map[string]any{"ok": false, "error": err.Error()}, nil
+		if err == nil {
+			err = validateCDPScriptInput(input, name, text)
 		}
-		err = validateCDPScriptInput(input, name, text)
 		if err != nil {
-			return &mcp.CallToolResult{IsError: true}, map[string]any{"ok": false, "error": err.Error()}, nil
+			return scriptErrorResult(map[string]any{"ok": false, "error": err.Error()})
 		}
 		return nil, map[string]any{"ok": true}, nil
 	})
+}
+
+// The SDK skips typed output on tool errors. Keep the script diagnostics
+// available to both structured and text-only clients.
+func scriptErrorResult[T any](out T) (*mcp.CallToolResult, T, error) {
+	data, err := json.Marshal(out)
+	if err != nil {
+		return nil, out, fmt.Errorf("marshal script error: %w", err)
+	}
+	return &mcp.CallToolResult{
+		IsError:           true,
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(data)}},
+		StructuredContent: json.RawMessage(data),
+	}, out, nil
 }
 
 func executeCDPScriptInput(ctx context.Context, engine *cdpscript.Engine, input cdpscriptInput, name, text string) error {

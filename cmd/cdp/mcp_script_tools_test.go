@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +91,7 @@ func TestRunCDPScriptTool(t *testing.T) {
 		name     string
 		script   string
 		wantOut  string
-		wantExit float64
+		wantExit int
 	}{
 		{name: "plain", script: "log hello\n", wantOut: "hello"},
 		{name: "txtar marker on first line", script: "-- main.cdp --\nlog from txtar\n", wantOut: "from txtar"},
@@ -99,7 +101,7 @@ func TestRunCDPScriptTool(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, out, isErr := callText(t, t.Context(), cs, "run_cdpscript", map[string]any{"script": tt.script})
 			m, _ := out.(map[string]any)
-			if got := m["exit_code"]; got != tt.wantExit {
+			if got := m["exit_code"]; got != json.Number(strconv.Itoa(tt.wantExit)) {
 				t.Fatalf("exit_code = %v, want %v (output %v)", got, tt.wantExit, out)
 			}
 			if isErr != (tt.wantExit != 0) {
