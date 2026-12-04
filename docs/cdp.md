@@ -170,6 +170,71 @@ If no target is found, launch Chrome or Brave with remote debugging enabled:
    cdp attach --port 9222
    ```
 
+### Connecting through an authenticated WebSocket
+
+The CLI's `--remote-host` and `--remote-port` accept a hostname and debugging
+port for a reachable Chrome discovery endpoint. For example, `cdp --remote-host
+127.0.0.1 --remote-port 9222 --list-tabs` uses Chrome's HTTP tab discovery.
+
+Managed browsers can supply a complete browser-level `wss://` address,
+including its path and query parameters. The
+[Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections)
+shows one example of this endpoint form. Keep the complete address in
+`BROWSER_CDP_URL` and use an address-taking client such as the Go
+`chromedp.NewRemoteAllocator` API. `chromedp.NoModifyURL` passes the supplied
+address directly.
+
+The probe below lists targets and looks for an already-open test tab titled
+`CDP transport probe`. Use a dedicated browser you control and open a
+synthetic page with that title first. Save the probe in a Go module that
+depends on `github.com/chromedp/chromedp` and run it with the configured
+environment. It outputs only whether the test tab was found.
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/chromedp/chromedp"
+)
+
+func probe(endpoint string) error {
+	if endpoint == "" {
+		return errors.New("BROWSER_CDP_URL is required")
+	}
+	deadline, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	allocator, release := chromedp.NewRemoteAllocator(deadline, endpoint, chromedp.NoModifyURL)
+	defer release()
+	browser, disconnect := chromedp.NewContext(allocator)
+	defer disconnect()
+
+	targets, err := chromedp.Targets(browser)
+	if err != nil {
+		return errors.New("could not list browser targets")
+	}
+	for _, target := range targets {
+		if target.Type == "page" && target.Title == "CDP transport probe" {
+			fmt.Println("test tab found")
+			return nil
+		}
+	}
+	return errors.New("test tab not found")
+}
+
+func main() {
+	if err := probe(os.Getenv("BROWSER_CDP_URL")); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+```
+
 ### Using Chrome Profiles
 
 To launch against a copy of an existing Chrome profile (cookies, saved logins, preferences, history, and site storage; extensions are not copied):
