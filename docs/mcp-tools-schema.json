@@ -46,6 +46,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Analyze a Chrome trace JSON file and return Core Web Vitals: LCP, INP, and CLS. Use path \"-\" to read from stdin.",
@@ -179,6 +180,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Observe the active browser target. Returns a state_id, exact target/document identity, and a tree with @refs. Replaces the previous observation. Use browser_act with this state_id and target_id. Optional frame_id selects an exact frame in this target; otherwise uses the selected frame or root.",
@@ -449,6 +451,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get console output and errors from an extension's service worker. Attaches to the service worker target on first call. DevTools-only extensions (devtools_page, no background service worker) have no target unless a DevTools window is open, which requires a headed browser.",
@@ -589,6 +592,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Read the analysis log for a bundle — shows prior reasoning behind sourcemap naming decisions across sessions.",
@@ -611,6 +615,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get captured console messages. Filter by type (log, warn, error, info, debug). Use index (1-based) to get a single message. Returns most recent entries.",
@@ -678,6 +683,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get the history of JavaScript dialogs (alert, confirm, prompt) that have appeared, and any currently pending dialog.",
@@ -705,6 +711,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get captured JavaScript exceptions and errors. Returns most recent entries.",
@@ -724,6 +731,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get data from extension storage via Runtime.evaluate in the extension's service worker. Area: local (default), sync, session, or managed. Optionally filter by keys.",
@@ -777,6 +785,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get captured network requests from start_network_log. Optional URL filter (substring match). Set clear=true to reset.",
@@ -815,6 +824,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get localStorage or sessionStorage. Type must be \"local\" or \"session\". If key is omitted, returns all key-value pairs.",
@@ -875,6 +885,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Automated app fingerprinting. Detects: identity (title, URL, Electron/Chrome versions), frameworks (React, Vue, Svelte, Angular), bundler (webpack, Vite), non-standard globals, bridge APIs (electronBridge, vscode), feature flags, error monitoring, script inventory, CSP.",
@@ -886,6 +897,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Get captured IPC messages from inspect_ipc_start. Optional channel filter (substring match). Set clear=true to reset the log after reading.",
@@ -916,6 +928,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "Recursively explore a JS object's structure. Returns a typed tree with key counts, function arities, string lengths, and optional sampled values. Handles cycles via WeakSet. Use depth (default 2) and max_keys (default 20) to control output size.",
@@ -1057,6 +1070,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List all named DOM snapshots available for dom_diff.",
@@ -1068,6 +1082,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List installed Chrome extensions. Uses CDP Extensions domain when available, falls back to chrome.developerPrivate.getExtensionsInfo() on chrome://extensions, then target enumeration.",
@@ -1084,6 +1099,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List all frames (including iframes) in the current page. Returns frame ID, name, URL, and parent.",
@@ -1132,6 +1148,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List all active intercept rules",
@@ -1151,6 +1168,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List all synthetic sourcemaps and their serving status.",
@@ -1218,6 +1236,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List MCP tools registered by the current web page via navigator.modelContext.\n\nRequires the WebMCP domain to be enabled (call enable_webmcp first).\nReturns tool names, descriptions, input schemas, and annotations.",
@@ -2238,6 +2257,7 @@
     },
     {
       "annotations": {
+        "idempotentHint": false,
         "readOnlyHint": true
       },
       "description": "List recent tool invocations observed via the WebMCP domain. Shows tool name, input, status, output, and timing.",
