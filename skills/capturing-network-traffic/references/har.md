@@ -4,20 +4,15 @@ Network traffic capture using HAR (HTTP Archive) format and HARL (HAR Lines / ND
 
 ## Overview
 
-Two tools handle HAR capture:
+Three surfaces handle network capture:
 
-| Tool | Use Case |
-|------|----------|
-| `chrome-to-har` | Navigate to a URL and capture network traffic to a HAR file |
+| Surface | Use Case |
+|---------|----------|
+| `chrome-to-har` | Navigate to a URL and capture network traffic to a HAR or HARL file |
 | `cdp run` | Script engine: tag-based HAR recording within automation scripts |
+| MCP `start_network_log` / `get_network_log` | Live request logging across tabs in `cdp --mcp` (supports substring URL filter and `clear=true`) |
 
 ## chrome-to-har: Full HAR Capture
-
-### Building
-
-```bash
-go build ./cmd/chrome-to-har
-```
 
 ### Basic Usage
 
@@ -30,20 +25,10 @@ chrome-to-har -url https://example.com -output page.har -verbose
 
 # Stream entries as NDJSON (HARL)
 chrome-to-har -url https://example.com -stream
+
+# Full flag list (profiles, cookie domains, filtering, blocking, stability waits)
+chrome-to-har -h
 ```
-
-### Key Flags
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-url` | | URL to navigate to |
-| `-output` | `output.har` | Output HAR file path |
-| `-verbose` | false | Verbose logging |
-| `-stream` | false | Stream entries as NDJSON (one JSON object per line) |
-| `-profile` | | Chrome profile path to use |
-| `-cookie-domains` | | Comma-separated domains to copy cookies from |
-| `-filter` | | jq expression to filter HAR entries |
-| `-timeout` | 180 | Global timeout in seconds |
 
 ### HAR File Format
 
@@ -271,6 +256,29 @@ chrome-to-har -url https://example.com \
 chrome-to-har -url https://example.com \
   -filter 'del(.request.cookies, .response.cookies)' -output clean.har
 ```
+
+## gRPC-Web and WebRTC Capture
+
+The recorder (`internal/recorder/capture.go`) also captures structured console
+events emitted by injected page scripts via `HandleConsoleCapture`, writing
+events to `<output-dir>/_capture.jsonl` (or stdout if no output dir is set) and
+synthesizing HAR entries in streaming mode:
+
+- **gRPC-Web (`CDP_GRPC:` prefix):**
+  - Records `grpc-request`, `grpc-chunk` (with `chunkIdx` and chunk payload),
+    and `grpc-complete` events to `_capture.jsonl`.
+  - On `complete`, emits a synthetic HAR entry (`comment: "captured-via-fetch-wrapper"`)
+    with request/response headers and the assembled body into the domain JSONL stream.
+- **WebRTC (`CDP_DC:` prefix):**
+  - **DataChannel messages** (when DataChannel capture is enabled): writes
+    `datachannel` events and synthesizes HAR entries with URL
+    `datachannel://webrtc-datachannel/<label>/<dir>` (`SEND`/`RECEIVE`).
+  - **SDP offers/answers** (`sdp-local` / `sdp-remote`): writes `sdp` events and
+    synthesizes HAR entries at `webrtc://webrtc-signaling/sdp/<dir>/<sdpType>`
+    (`application/sdp`).
+  - **ICE candidates** (`ice-local` / `ice-remote`): writes `ice` events and
+    synthesizes HAR entries at `webrtc://webrtc-signaling/ice/<dir>/<sdpMid>`
+    (`application/candidate`).
 
 ## Recorder Internals
 

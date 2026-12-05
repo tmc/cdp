@@ -40,8 +40,22 @@ covers this behavior with a closed shadow-root button.
 4. If the control is not visible, first scroll, switch frame, or navigate until
    the browser can hit test it.
 
+## Iframes
+
+The MCP frame tools are `list_frames` and `switch_frame` (accepting `main`/`top`,
+a frame name, a numeric child-frame index, or an iframe CSS selector).
+
+- `list_frames`/`switch_frame` works best on out-of-process iframes (OOPIFs)
+  that have their own CDP target.
+- Same-origin iframes without a separate target may still execute tools against
+  the main frame even after `switch_frame` records the frame ID. Verify with
+  `get_page_content` or `page_snapshot` after switching; if the switch did not
+  take effect, use `click coord:x,y` for visible controls (Chrome performs
+  compositor hit testing into the frame).
+
 ## `cdpscript` note
 
-`cdpscript` has no shadow-root traversal command. Use `js` for narrow open-root
-work and `click coord:x,y` for visible controls in closed roots. Do not add a
-shadow-specific script command until repeated scripts need the same operation.
+`cdpscript` has no shadow-root traversal or `switch_frame` command. Use `js`
+for narrow open-root or same-origin iframe work and `click coord:x,y` for
+visible controls in closed roots or iframes. Do not add a shadow-specific
+script command until repeated scripts need the same operation.

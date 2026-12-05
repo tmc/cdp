@@ -1,12 +1,6 @@
 # CDP CLI Basics
 
-The `cdp` tool (`cmd/cdp`) provides Chrome DevTools Protocol interaction via an interactive REPL or scripted automation using txtar-based scripts.
-
-## Building
-
-```bash
-go build -o cdp ./cmd/cdp
-```
+The `cdp` CLI (`cmd/cdp`) provides Chrome DevTools Protocol interaction via an interactive REPL, one-shot flags, MCP server (`cdp --mcp`), or scripted automation (`cdp run` / `cdpscript`).
 
 ## Modes of Operation
 
@@ -92,9 +86,26 @@ cdp --use-profile "Default" --cookie-domains example.com --har /tmp/session.har 
 
 `--use-profile` does not attach to an already-running browser using that profile. When the task depends on the exact live logged-in browser state, use `cdp attach` and the `--remote-host --remote-port --tab` command it prints.
 
-## Core Commands (Interactive & Script)
+## Interactive REPL Commands
 
-### Navigation
+The tables below cover the interactive `cdp>` REPL. Many commands here are
+**REPL-only** or have different semantics in `cdpscript` (`cdp run` /
+`cdpscript`). Notably:
+
+- **REPL-only:** `eval`, `mobile`, `desktop`, `tablet`, `darkmode`, `lightmode`,
+  `offline`, `online`, `cookies`, `setcookie`, `deletecookie`, `clearcookies`,
+  `block`, `localStorage`, `setLocal`, `getLocal`, `clearLocal`,
+  `sessionStorage`, `text`, `attr`, `clear`, `focus`, `submit`, `hover`.
+- **Different meaning in REPL vs `cdpscript`:**
+  - `source` prints full page HTML in the REPL; in `cdpscript`, `source <file>`
+    includes another `.cdp` script.
+  - `log <msg>` runs `console.log` in the page in the REPL; in `cdpscript`,
+    `log <msg>` prints a script log line to stdout.
+
+For the authoritative `cdpscript` command set, see
+[writing-cdp-scripts/references/script-format.md](../../writing-cdp-scripts/references/script-format.md).
+
+### Navigation (REPL & Script)
 | Command | Aliases | Description |
 |---------|---------|-------------|
 | `goto <url>` | `go`, `nav` | Navigate to URL |
@@ -103,78 +114,53 @@ cdp --use-profile "Default" --cookie-domains example.com --har /tmp/session.har 
 | `forward` | `f`, `fwd` | Go forward |
 | `stop` | `s` | Stop loading |
 
-### DOM Interaction
+### DOM Interaction (REPL)
 | Command | Description |
 |---------|-------------|
 | `click <selector>` | Click an element |
 | `fill <selector> <text>` | Fill input field |
 | `type <selector> <text>` | Type into element |
-| `hover <selector>` | Hover over element |
+| `hover <selector>` | Hover over element *(REPL-only)* |
 | `press <key>` | Press keyboard key (Enter, Tab, etc.) |
-| `clear <selector>` | Clear input field |
-| `focus <selector>` | Focus element |
-| `submit <selector>` | Submit a form |
+| `clear <selector>` | Clear input field *(REPL-only)* |
+| `focus <selector>` | Focus element *(REPL-only)* |
+| `submit <selector>` | Submit a form *(REPL-only)* |
 
-### Page Info
+### Page Info (REPL)
 | Command | Description |
 |---------|-------------|
 | `title` | Get page title |
 | `url` | Get current URL |
 | `html [selector]` | Get HTML content |
-| `text <selector>` | Get text content |
-| `attr <selector> <attr>` | Get attribute value |
-| `source` | Get full page source |
+| `text <selector>` | Get text content *(REPL-only; use `extract` in scripts)* |
+| `attr <selector> <attr>` | Get attribute value *(REPL-only)* |
+| `source` | Get full page HTML *(REPL-only; in scripts `source` includes a `.cdp` file)* |
 | `render [selector]` | Render page/element as markdown |
 
-### JavaScript Execution
+### JavaScript Execution (REPL)
 | Command | Description |
 |---------|-------------|
-| `js <code>` | Execute JavaScript |
-| `eval <code>` | Evaluate and print result |
+| `eval <code>` | Evaluate and print result *(REPL-only; aliases: `js`, `exec`)* |
 | `jsfile <path>` | Execute JS from file |
 
-### Output
+### Output & Waiting (REPL)
 | Command | Description |
 |---------|-------------|
 | `screenshot [file]` | Capture screenshot |
 | `pdf [file]` | Save as PDF |
-| `log <message>` | Print message |
-
-### Emulation
-| Command | Description |
-|---------|-------------|
-| `mobile` | Emulate mobile (375x812) |
-| `desktop` | Reset to desktop (1920x1080) |
-| `tablet` | Emulate tablet (768x1024) |
-| `viewport <w> <h>` | Set viewport size |
-| `darkmode` | Enable dark mode |
-| `lightmode` | Enable light mode |
-| `offline` | Simulate offline |
-| `online` | Reset to online |
-
-### Network
-| Command | Description |
-|---------|-------------|
-| `cookies` | Get all cookies |
-| `setcookie <name> <val>` | Set a cookie |
-| `deletecookie <name>` | Delete cookie |
-| `clearcookies` | Clear all cookies |
-| `block <pattern>` | Block URL pattern |
-
-### Storage
-| Command | Description |
-|---------|-------------|
-| `localStorage` | Get all localStorage |
-| `setLocal <key> <val>` | Set localStorage item |
-| `getLocal <key>` | Get localStorage item |
-| `clearLocal` | Clear localStorage |
-| `sessionStorage` | Get all sessionStorage |
-
-### Waiting
-| Command | Description |
-|---------|-------------|
+| `log <message>` | Call `console.log` in page *(in scripts, `log` prints to stdout)* |
 | `wait <selector>` | Wait for element |
 | `wait <duration>` | Wait for time (e.g., `2s`, `500ms`) |
+
+### Emulation, Network & Storage (REPL-only)
+| Category | Commands |
+|----------|----------|
+| Emulation | `mobile` (375x812), `desktop` (1920x1080), `tablet` (768x1024), `viewport <w> <h>`, `darkmode`, `lightmode`, `offline`, `online` |
+| Network | `cookies`, `setcookie <name> <val>`, `deletecookie <name>`, `clearcookies`, `block <pattern>` |
+| Storage | `localStorage`, `setLocal <key> <val>`, `getLocal <key>`, `clearLocal`, `sessionStorage` |
+
+Note: `viewport <w> <h>` is also available in `cdpscript`; the other emulation,
+network, and storage commands above are REPL-only.
 
 ## Help System
 
@@ -184,7 +170,7 @@ In interactive mode:
 - `list` - List all commands
 - `search <term>` - Search for commands
 
-## Examples
+## REPL Examples
 
 ```
 # Navigate and extract title
@@ -199,7 +185,7 @@ fill #password secret123
 click button[type="submit"]
 wait #dashboard
 
-# Take mobile screenshot
+# Take mobile screenshot (REPL)
 mobile
 goto https://example.com
 screenshot mobile-view.png
