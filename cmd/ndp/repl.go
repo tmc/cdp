@@ -25,10 +25,8 @@ import (
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/gorilla/websocket"
 	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/tmc/cdp/internal/sourcemap"
 	"golang.org/x/tools/txtar"
-
-	"github.com/fsnotify/fsnotify"
-	"github.com/go-sourcemap/sourcemap"
 )
 
 // REPL represents an interactive Read-Eval-Print Loop
@@ -55,7 +53,7 @@ type REPL struct {
 	scriptURLs map[string]string              // scriptID -> URL
 
 	// Workspace
-	watcher *fsnotify.Watcher
+	watcher *filePoller
 
 	// Network
 	networkEnabled bool
@@ -67,7 +65,7 @@ type REPL struct {
 
 // NewREPL creates a new REPL instance
 func NewREPL(verbose bool) *REPL {
-	watcher, _ := fsnotify.NewWatcher() // Ignore error for now, purely optional
+	watcher := newFilePoller(250 * time.Millisecond)
 
 	r := &REPL{
 		manager:    NewSessionManager(verbose),
@@ -1265,26 +1263,11 @@ func (r *REPL) watchLoop() {
 		return
 	}
 	defer r.watcher.Close()
-	for {
-		select {
-		case event, ok := <-r.watcher.Events:
-			if !ok {
-				return
-			}
-			if event.Has(fsnotify.Write) {
-				if r.verbose {
-					fmt.Printf("File changed: %s\n", event.Name)
-				}
-				r.reloadScript(event.Name)
-			}
-		case err, ok := <-r.watcher.Errors:
-			if !ok {
-				return
-			}
-			if r.verbose {
-				fmt.Printf("Watcher error: %v\n", err)
-			}
+	for name := range r.watcher.Events() {
+		if r.verbose {
+			fmt.Printf("File changed: %s\n", name)
 		}
+		r.reloadScript(name)
 	}
 }
 
