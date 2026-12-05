@@ -38,8 +38,7 @@ Options:
 	3    an assert command failed
 	130  interrupted by SIGINT or SIGTERM
 
-See the cdpscript package for the command set and the script syntax, and
-skills/writing-cdp-scripts/references/script-format.md for the format
-reference.
+See the cdpscript package (`go doc github.com/tmc/cdp/cdpscript`) for the
+command set and script syntax.
 */
 package main

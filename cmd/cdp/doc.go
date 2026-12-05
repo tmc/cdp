@@ -345,8 +345,8 @@ containing a main.cdp file:
 
 	cdp run script.txtar
 
-See skills/writing-cdp-scripts/references/script-format.md for the script
-format, and the cdpscripttest package for running scripts as tests.
+See the cdpscript package (`go doc github.com/tmc/cdp/cdpscript`) for the
+script format, and the cdpscripttest package for running scripts as tests.
 
 # Trust model
 

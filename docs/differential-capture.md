@@ -1,209 +1,60 @@
 # Differential Capture Mode
 
-Differential capture mode records HAR captures of a page and compares them.
+`chrome-to-har` differential capture mode records named HAR snapshots of a page and diffs them to surface added/removed/modified requests, resource size changes, performance deltas, and optional page state changes.
 
-## Features
+For the full flag list and defaults, run `chrome-to-har --help` or `go doc github.com/tmc/cdp/cmd/chrome-to-har`.
 
-### 1. **Baseline Capture**
-- Create baseline HAR captures for comparison
-- Store capture metadata with labels and descriptions
-- Manage multiple captures with unique identifiers
+## Workflows
 
-### 2. **Delta Detection**
-- Identify differences between captures
-- Track added, removed, and modified requests
-- Detect changes in resource types and sizes
-
-### 3. **State Comparison**
-- Compare different page states (before/after interactions)
-- Track DOM changes, storage modifications, and viewport changes
-- Monitor performance metrics between captures
-
-### 4. **Resource Diff**
-- Track resource changes between captures
-- Monitor file size changes and loading times
-- Identify new or removed resources
-
-### 5. **Performance Diff**
-- Compare performance metrics between captures
-- Track load times, response times, and resource sizes
-- Identify performance regressions or improvements
-
-## Command-Line Interface
-
-### Basic Usage
+### Compare Two Versions (A/B or Pre/Post Deploy)
 
 ```bash
-# Enable differential mode
-chrome-to-har --diff-mode --url https://example.com --capture-name "baseline"
+# Capture baseline
+chrome-to-har --diff-mode --url https://app.example.com \
+  --capture-name "pre-deploy" \
+  --capture-labels "env=prod,deploy=before"
 
-# Compare two captures
-chrome-to-har --baseline <baseline-id> --compare-with <compare-id> --diff-output report.html
+# Capture comparison
+chrome-to-har --diff-mode --url https://app.example.com \
+  --capture-name "post-deploy" \
+  --capture-labels "env=prod,deploy=after"
 
-# List all captures
+# Generate diff report filtered by significance
+chrome-to-har --baseline pre-deploy --compare-with post-deploy \
+  --diff-output regression-report.html \
+  --min-significance medium
+```
+
+### Manage Captures and Track State
+
+```bash
+# Include DOM/storage/viewport state tracking
+chrome-to-har --diff-mode --url https://example.com \
+  --capture-name "morning" --track-states
+
+# Emit machine-readable JSON
+chrome-to-har --baseline morning --compare-with evening \
+  --diff-output diff.json --diff-format json
+
+# List or remove stored captures
 chrome-to-har --list-captures
-
-# Delete a capture
 chrome-to-har --delete-capture <capture-id>
 ```
 
-### Advanced Options
-
-```bash
-# Create capture with labels
-chrome-to-har --diff-mode --url https://example.com \
-  --capture-name "login-test" \
-  --capture-labels "env=prod,feature=login"
-
-# Generate different report formats
-chrome-to-har --baseline <baseline-id> --compare-with <compare-id> \
-  --diff-output report.json --diff-format json
-
-# Filter by significance level
-chrome-to-har --baseline <baseline-id> --compare-with <compare-id> \
-  --diff-output report.html --min-significance medium
-
-# Enable state tracking
-chrome-to-har --diff-mode --url https://example.com \
-  --track-states --track-resources --track-performance
-```
-
-## Command-Line Flags
-
-### Differential Mode Flags
-
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--diff-mode` | Enable differential capture mode | `false` |
-| `--baseline` | Baseline capture name or ID for comparison | `""` |
-| `--compare-with` | Compare with this capture name or ID | `""` |
-| `--diff-output` | Diff report output path | `""` |
-| `--diff-format` | Report format (json, html, text, csv) | `"html"` |
-| `--track-resources` | Track resource changes | `true` |
-| `--track-performance` | Track performance changes | `true` |
-| `--track-states` | Track page state changes | `false` |
-| `--capture-name` | Name for the current capture | `""` |
-| `--capture-labels` | Labels (key=value,key2=value2) | `""` |
-| `--diff-work-dir` | Working directory for captures | `""` |
-| `--list-captures` | List available captures | `false` |
-| `--delete-capture` | Delete a capture by ID | `""` |
-| `--min-significance` | Minimum significance level (low, medium, high) | `"low"` |
-
-## Applications
-
-### 1. **A/B Testing Analysis**
-Compare different versions of a page to understand the impact of changes:
-
-```bash
-# Capture baseline (Version A)
-chrome-to-har --diff-mode --url https://example.com/version-a \
-  --capture-name "version-a" --capture-labels "version=a,test=homepage"
-
-# Capture comparison (Version B)
-chrome-to-har --diff-mode --url https://example.com/version-b \
-  --capture-name "version-b" --capture-labels "version=b,test=homepage"
-
-# Generate comparison report
-chrome-to-har --baseline version-a --compare-with version-b \
-  --diff-output ab-test-report.html
-```
-
-### 2. **Performance Regression Detection**
-Monitor performance changes between deployments:
-
-```bash
-# Capture before deployment
-chrome-to-har --diff-mode --url https://app.example.com \
-  --capture-name "pre-deploy" --capture-labels "env=prod,deploy=before"
-
-# Capture after deployment
-chrome-to-har --diff-mode --url https://app.example.com \
-  --capture-name "post-deploy" --capture-labels "env=prod,deploy=after"
-
-# Generate performance comparison
-chrome-to-har --baseline pre-deploy --compare-with post-deploy \
-  --diff-output performance-regression.html --min-significance medium
-```
-
-### 3. **Content Change Monitoring**
-Track changes in dynamic content:
-
-```bash
-# Capture initial state
-chrome-to-har --diff-mode --url https://news.example.com \
-  --capture-name "morning-news" --track-states
-
-# Capture later state
-chrome-to-har --diff-mode --url https://news.example.com \
-  --capture-name "evening-news" --track-states
-
-# Compare content changes
-chrome-to-har --baseline morning-news --compare-with evening-news \
-  --diff-output content-changes.html
-```
-
-### 4. **Feature Impact Analysis**
-Understand the impact of new features:
-
-```bash
-# Capture before feature
-chrome-to-har --diff-mode --url https://app.example.com/dashboard \
-  --capture-name "before-feature" --capture-labels "feature=dashboard-v1"
-
-# Capture after feature
-chrome-to-har --diff-mode --url https://app.example.com/dashboard \
-  --capture-name "after-feature" --capture-labels "feature=dashboard-v2"
-
-# Analyze feature impact
-chrome-to-har --baseline before-feature --compare-with after-feature \
-  --diff-output feature-impact.html --track-performance
-```
-
-### 5. **Security Audit Comparisons**
-Compare security configurations:
-
-```bash
-# Capture before security changes
-chrome-to-har --diff-mode --url https://secure.example.com \
-  --capture-name "security-before" --capture-labels "security=audit"
-
-# Capture after security changes
-chrome-to-har --diff-mode --url https://secure.example.com \
-  --capture-name "security-after" --capture-labels "security=audit"
-
-# Generate security comparison
-chrome-to-har --baseline security-before --compare-with security-after \
-  --diff-output security-audit.html --min-significance high
-```
+Use `--diff-work-dir` to isolate capture storage per run or CI job, and `--verbose` when diagnosing empty or missing captures.
 
 ## Report Formats
 
-### 1. **HTML Report**
-Interactive HTML report with visual comparisons:
-- Summary statistics
-- Network change details
-- Resource comparison charts
-- Performance metrics
+Select with `--diff-format`:
 
-### 2. **JSON Report**
-Machine-readable JSON format for automated analysis:
-- Complete diff data
-- Structured comparison results
-- API integration friendly
-
-### 3. **Text Report**
-Human-readable text format for console output:
-- Concise summary
-- Key changes highlighted
-- Easy to read in terminal
-
-### 4. **CSV Report**
-Tabular format for data analysis:
-- Request-level changes
-- Importable into spreadsheets
-- Statistical analysis friendly
+- **`html`** (default): interactive summary with network, resource, and performance comparisons.
+- **`json`**: structured diff payload for scripts and CI gates.
+- **`text`**: concise terminal summary.
+- **`csv`**: request-level tabular rows for spreadsheets or statistical analysis.
 
 ## Significance Levels
+
+Filter noise with `--min-significance` (`low`, `medium`, `high`).
 
 For a changed request:
 
@@ -211,100 +62,8 @@ For a changed request:
 - **Medium**: a time change over +100% or under -50%.
 - **Low**: everything else.
 
-For a changed resource, a size change over 25% is high and a load-time change over +50% or under -30% is medium.
+For a changed resource:
 
-## Integration Examples
-
-### Automated Testing Pipeline
-
-```bash
-#!/bin/bash
-# Automated A/B testing script
-
-# Capture baseline and comparison by name
-chrome-to-har --diff-mode --url "$BASE_URL" \
-  --capture-name "baseline-$(date +%Y%m%d)" \
-  --capture-labels "env=$ENV,branch=$BRANCH"
-
-chrome-to-har --diff-mode --url "$COMPARE_URL" \
-  --capture-name "compare-$(date +%Y%m%d)" \
-  --capture-labels "env=$ENV,branch=$BRANCH"
-
-# Generate report
-chrome-to-har --baseline "baseline-$(date +%Y%m%d)" --compare-with "compare-$(date +%Y%m%d)" \
-  --diff-output "reports/comparison-$(date +%Y%m%d).html" \
-  --min-significance medium
-
-echo "Comparison report generated: reports/comparison-$(date +%Y%m%d).html"
-```
-
-### CI/CD Integration
-
-```yaml
-# GitHub Actions example
-name: Performance Comparison
-on:
-  pull_request:
-    branches: [main]
-
-jobs:
-  performance-check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Capture baseline
-        run: |
-          chrome-to-har --diff-mode --url "${{ env.PROD_URL }}" \
-            --capture-name "baseline-pr-${{ github.event.number }}" \
-            --capture-labels "env=prod,pr=${{ github.event.number }}"
-      
-      - name: Capture PR version
-        run: |
-          chrome-to-har --diff-mode --url "${{ env.PREVIEW_URL }}" \
-            --capture-name "pr-${{ github.event.number }}" \
-            --capture-labels "env=preview,pr=${{ github.event.number }}"
-      
-      - name: Generate comparison
-        run: |
-          chrome-to-har --baseline "baseline-pr-${{ github.event.number }}" \
-            --compare-with "pr-${{ github.event.number }}" \
-            --diff-output "performance-report.html" \
-            --min-significance medium
-      
-      - name: Upload report
-        uses: actions/upload-artifact@v4
-        with:
-          name: performance-report
-          path: performance-report.html
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Capture Not Found**
-   - Check capture ID spelling
-   - Use `--list-captures` to verify existence
-   - Ensure correct work directory
-
-2. **Empty Diff Report**
-   - Verify captures have data
-   - Check significance level settings
-   - Ensure captures are comparable
-
-3. **Performance Issues**
-   - Limit capture size with filters
-   - Use appropriate work directory
-   - Clean up old captures
-
-4. **Report Generation Errors**
-   - Check output path permissions
-   - Verify report format support
-   - Ensure sufficient disk space
-
-### Debug Mode
-
-Enable verbose logging for troubleshooting:
-
-```bash
-chrome-to-har --diff-mode --verbose --url https://example.com
-```
+- **High**: a size change over 25%.
+- **Medium**: a load-time change over +50% or under -30%.
+- **Low**: everything else.

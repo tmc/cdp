@@ -7,15 +7,6 @@ import (
 	"testing"
 )
 
-func TestScriptFormatDocPointsToCanonicalReference(t *testing.T) {
-	doc := readDocFile(t, "CDP_SCRIPT_FORMAT.md")
-
-	want := "skills/writing-cdp-scripts/references/script-format.md"
-	if !strings.Contains(doc, want) {
-		t.Fatalf("CDP_SCRIPT_FORMAT.md should point to %q", want)
-	}
-}
-
 func TestCanonicalScriptFormatDocDoesNotAdvertiseUnsupportedFeatures(t *testing.T) {
 	doc := readDocFile(t, filepath.Join("..", "..", "skills", "writing-cdp-scripts", "references", "script-format.md"))
 
