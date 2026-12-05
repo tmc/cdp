@@ -56,7 +56,7 @@ Build the MCP bundle:
 
 ```bash
 cd plugins/mcpb
-npx -y @anthropic-ai/mcpb pack .   # writes cdp-0.1.0.mcpb
+npx -y @anthropic-ai/mcpb pack .   # writes cdp-0.2.0.mcpb
 ```
 
 Open the `.mcpb` with Claude Desktop and enable it in Settings → Extensions.
