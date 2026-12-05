@@ -1,27 +1,50 @@
 ---
 name: capturing-page-artifacts
-description: Captures screenshots, PDFs, and visual artifacts from pages driven by cdp scripts or the interactive CLI. Use when the task involves screenshot workflows, device emulation captures, PDF export, or embedding visual artifacts into recorded sessions.
+description: Captures screenshots, PDFs, and visual diffs from pages driven by cdp MCP tools, scripts, or the interactive CLI. Use when the task involves screenshot workflows, viewport or full-page captures, annotated screenshots, action diffs, or PDF export.
 ---
 
 # Capturing Page Artifacts
 
-Use this skill when the output is visual: screenshots, PDFs, or screenshot-backed test evidence.
+Use this skill when the output is visual: screenshots, PDFs, or visual diffs.
 
-## Quick start
+## Choosing a capture surface
 
-- `screenshot` captures PNG artifacts
-- `pdf` exports print-style PDFs
-- HAR capture workflows can embed screenshots and DOM snapshots as annotations
+| Surface | Default capture | Key options |
+|---|---|---|
+| MCP `screenshot` | Viewport only | `annotate` (numbered boxes + `@ref` metadata), `selector` (element only), `full_page`, `quality` (1–100 JPEG), `width`, `format` (`png`/`jpeg`/`webp`) |
+| MCP `action_diff` | Before / after / diff | Executes `click`, `type`, or `navigate` and returns before/after/diff screenshots with change percentage |
+| `cdpscript` `screenshot <file>` | Full scrollable page (`chromedp.FullScreenshot`) | PNG by default; JPEG quality 90 when filename ends in `.jpg`/`.jpeg`; relative paths land under `-o <dir>` |
+| `cdpscript` `pdf <file>` | Print-layout PDF (`Page.printToPDF`) | Relative paths land under `-o <dir>` |
+| REPL `screenshot` / `pdf` | Auto-named if file omitted | Aliases `snap`, `capture`; pair with REPL-only `mobile`, `desktop`, `darkmode`, `lightmode` |
 
-## Use this skill for
+## Script capture checklist
 
-- choosing filenames and output directories
-- sequencing screenshots across a workflow
-- capturing mobile, tablet, dark-mode, or full-page variants
-- combining visual artifacts with HAR tagging
+1. `wait` for the content you are capturing.
+2. `assert` the page state before capturing it.
+3. Run `js window.scrollTo(0, 0)` so captures start from a consistent scroll position.
+4. Set dimensions explicitly with `viewport <w> <h>` when capturing mobile/tablet layouts in scripts (presets like `mobile` and `darkmode` are REPL-only).
+5. Name files sequentially (`01-landing.png`, `02-dashboard.png`) and run with `-o <dir>` so artifacts land in one directory.
+
+```text
+-- main.cdp --
+goto ${ARG1}
+wait h1
+assert text h1 Example Domain
+viewport 375 812
+js window.scrollTo(0, 0)
+screenshot 01-mobile.png
+pdf report.pdf
+```
+
+```bash
+cdp run -o ./artifacts capture.txtar https://example.com
+```
 
 ## Read next
 
-- Screenshot and PDF details: [references/screenshots.md](references/screenshots.md)
-- Script authoring details: [../writing-cdp-scripts/SKILL.md](../writing-cdp-scripts/SKILL.md)
-- Browser tests under `go test`: [../testing-with-cdpscripttest/SKILL.md](../testing-with-cdpscripttest/SKILL.md)
+- Embedding `capture screenshot` / `capture dom` into HAR annotations:
+  [../capturing-network-traffic/SKILL.md](../capturing-network-traffic/SKILL.md)
+- Script authoring and assertions:
+  [../writing-cdp-scripts/SKILL.md](../writing-cdp-scripts/SKILL.md)
+- Golden baseline comparisons (`screenshot-compare`, `--blur`):
+  [../testing-with-cdpscripttest/SKILL.md](../testing-with-cdpscripttest/SKILL.md)
