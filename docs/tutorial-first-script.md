@@ -21,7 +21,7 @@ the script; anything else is a fixture written to disk before the run.
 
 Create `greet.txtar`:
 
-```
+```cdpscript
 -- main.cdp --
 goto data:text/html,%3Ctitle%3EGreeting%3C/title%3E%3Ch1%3EHello,%20cdp%3C/h1%3E
 wait h1
@@ -43,7 +43,7 @@ load a different page than you meant to. `%20` avoids that.
 cdpscript -headless -o . greet.txtar
 ```
 
-```
+```text
 Greeting
 Saved screenshot to greet.png (4699 bytes)
 ```
@@ -59,11 +59,11 @@ The byte count depends on your fonts and screen, so expect a different number.
 Assertions are the point of a script; a script that cannot fail is not testing
 anything. Change the expected text to something wrong:
 
-```
+```cdpscript
 assert text h1 'Goodbye, cdp'
 ```
 
-```
+```text
 cdpscript: greet.txtar:3: assert text h1 'Goodbye, cdp': assertion failed:
 text "Hello, cdp" does not contain "Goodbye, cdp"
 ```
@@ -72,7 +72,7 @@ text "Hello, cdp" does not contain "Goodbye, cdp"
 echo $?
 ```
 
-```
+```text
 3
 ```
 
@@ -90,7 +90,7 @@ becomes the script's working directory, so commands that take a filename can
 use a plain relative path. Create a second archive, `helper-demo.txtar`,
 leaving `greet.txtar` as it is:
 
-```
+```cdpscript
 -- main.cdp --
 goto data:text/html,%3Ch1%3EX%3C/h1%3E
 jsfile helper.js
@@ -104,7 +104,7 @@ document.querySelector('h1').textContent = 'patched';
 cdpscript -headless helper-demo.txtar
 ```
 
-```
+```text
 patched
 ```
 
@@ -156,7 +156,7 @@ func TestGreet(t *testing.T) {
 go test -tags cdp -p 1 -parallel 1 -run TestGreet ./...
 ```
 
-```
+```text
 ok  	tutdemo	1.842s
 ```
 

@@ -99,10 +99,10 @@ programming language as a side effect of maintaining a browser tool.
 
 ## What is stable and what is not
 
-The module has no tagged release. `go install …@latest` resolves to a
-pseudo-version of the default branch, so an upgrade can change behavior without
-a version number changing to warn you. Pin a specific pseudo-version if you
-depend on this in automation.
+The module is pre-v1 (currently tagged `v0.2.1`), so nothing carries a v1
+compatibility promise yet. `go install …@latest` resolves to the latest `v0.x`
+tag, and upgrades between `v0.x` releases can still change behavior. Pin a
+specific version tag or commit if you depend on this in automation.
 
 Within that, the surfaces differ in how settled they are:
 
@@ -112,14 +112,15 @@ Within that, the surfaces differ in how settled they are:
 - **Moving:** the MCP tool surface, including the inspection tools behind
   `-enable-inspect`. Tool names and arguments have changed and may change
   again.
-- **Known-broken in places:** see [Known issues](/docs/known-issues), which
-  lists open bugs with workarounds rather than pretending they are fixed.
+- **Known limitations:** see
+  [Known limitations](/docs/troubleshooting#known-limitations), which lists
+  open limitations and workarounds.
 
 Most Go packages are `internal/` precisely so that no stability guarantee is
 needed. The exceptions are deliberate: `cdpscript` and `cdpscripttest` are
 importable because running and testing scripts from another module is the
-point. They are still pre-1.0 — pin a pseudo-version rather than tracking the
-branch. See [Adopting cdpscripttest](/docs/cdpscripttest/adopting) for what the
+point. They are still pre-1.0 — pin a specific version tag or commit rather
+than tracking the branch. See [Adopting cdpscripttest](/docs/cdpscripttest/adopting) for what the
 dependency pulls in.
 
 ## Documentation lives with the code

@@ -12,7 +12,7 @@ network and works against the version you have checked out.
 
 | Command | Reference | Covers |
 | --- | --- | --- |
-| `cdp` | `go doc ./cmd/cdp` | Automation, capture, extraction, MCP, the interactive shell |
+| `cdp` | `go doc ./cmd/cdp` | Automation, capture, extraction, MCP, interactive shell (including `Ctrl-Z` suspend/resume on Unix) |
 | `chrome-to-har` | `go doc ./cmd/chrome-to-har` | HAR capture, filtering, blocking, waiting, differential capture |
 | `churl` | `go doc ./cmd/churl` | Fetching, output formats, WebSockets (recursion and mirroring are not implemented) |
 | `chdb` | `go doc ./cmd/chdb` | Page debugging: breakpoints, DOM, network, heap, tracing |
@@ -39,9 +39,10 @@ ndp help
 
 ## How this stays accurate
 
-Each command has a test that enumerates the flags the command actually
-registers — by walking the source for flag registrations, or the command tree
-for the cobra commands — and fails if any is absent from its `doc.go`:
+The main CLI commands (`cdp`, `chrome-to-har`, `churl`, `cdpscript`, `chdb`,
+and `ndp`) each have a test that enumerates the flags or subcommands they
+register — by walking the source for flag registrations, or the command tree
+for the cobra commands — and fails if any is absent from `doc.go`:
 
 ```bash
 go test ./cmd/... -run TestDocCovers

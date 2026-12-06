@@ -68,8 +68,7 @@
       {
         "group": "Reference",
         "pages": [
-          "docs/commands",
-          "docs/known-issues"
+          "docs/commands"
         ]
       }
     ]
@@ -102,6 +101,10 @@
     {
       "source": "/docs/internal/:slug*",
       "destination": "/docs/index"
+    },
+    {
+      "source": "/docs/known-issues",
+      "destination": "/docs/troubleshooting#known-limitations"
     }
   ],
   "navbar": {

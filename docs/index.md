@@ -35,7 +35,7 @@ same way every time, takes arguments, writes artifacts, and exits with a status
 a shell can branch on. Give it a shebang line and `chmod +x` and it *is* a Unix
 tool — one you can put on `$PATH`, in a pipeline, or in a Makefile.
 
-```
+```cdpscript
 #!/usr/bin/env cdpscript
 # greet - print the title of a page
 
