@@ -33,7 +33,13 @@ subtests.
 
 ### Pure Go tests
 
-These do not require a local browser. They cover parsers, helpers, filtering, diff logic, and other in-process code.
+These do not require a local browser. They cover parsers, helpers, filtering,
+diff logic, and other in-process code — including interactive shell
+suspend/resume (`cmd/cdp/interactive_test.go`), screenshot resizing
+(`cmd/cdp/screenshot_resize_test.go`), sourcemap consumption
+(`internal/sourcemap/consumer_test.go`), terminal Markdown rendering
+(`internal/termmd/render_test.go`), and `ndp` file polling
+(`cmd/ndp/file_poller_test.go`).
 
 ```bash
 go test -short ./...
@@ -70,17 +76,40 @@ See [scripting.md](/docs/scripting) for writing them, and for the `cdpscripttest
 command's `-i` and `-watch` modes, which are a faster way to debug a failing
 fixture than `go test` is.
 
-### Documentation tests
+### Documentation and repository guard tests
 
-Each command has a test asserting that every flag it registers, or every
-subcommand it defines, appears in its `doc.go`. These run in-process and need
-no browser:
+In-process tests in the root package and under `cmd/` enforce documentation,
+packaging, and import boundaries without needing a browser:
 
 ```bash
+# Command doc coverage (flags and subcommands documented in doc.go)
 go test ./cmd/... -run TestDocCovers
+
+# Root repository guards (markdown links, chromedp boundary, plugin manifests)
+go test .
 ```
 
-If you add a flag, this is the test that will tell you to document it.
+The root package tests cover:
+
+- `doc_lint_test.go`:
+  - `TestMarkdownLinksAndImportPaths` verifies that relative Markdown links and
+    `github.com/tmc/cdp/...` module paths in tracked Markdown files resolve to
+    existing files or directories.
+  - `TestChromedpImportBoundary` enforces that `internal/chromedp` and upstream
+    `github.com/chromedp/chromedp` are never mixed in the same package (only
+    `cdpscripttest` and `cmd/cdpscripttest` import upstream `chromedp`).
+  - `TestChromedpNoGoGenerate` ensures vendored `internal/chromedp/kb` and
+    `internal/chromedp/device` do not retain external `//go:generate`
+    directives.
+- `plugin_manifest_test.go`:
+  - `TestPluginManifests` verifies that Claude Code
+    (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`), Claude
+    Desktop (`plugins/mcpb/manifest.json`), and Codex
+    (`plugins/codex/config.toml`) agree on name and version, pass only flags
+    defined by `cmd/cdp`, and do not reintroduce a root `.mcp.json`.
+
+If you add a flag, a doc link, or a plugin manifest change, these tests catch
+drift immediately.
 
 ## Running Specific Tests
 
