@@ -60,7 +60,7 @@ assuming `@latest` picked up the branch tip.
 
 For local development against a checkout, a `replace` is normal:
 
-```
+```text
 replace github.com/tmc/cdp => ../cdp
 ```
 

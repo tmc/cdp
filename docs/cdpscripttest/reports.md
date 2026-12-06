@@ -12,20 +12,37 @@ command log and the artifacts it produced — which turns a failing run into
 something a person, or an agent, can read without rerunning it.
 
 ```go
-cdpscripttest.GenerateReport(reportPath, name, archive.Comment, log)
+import (
+	"github.com/tmc/cdp/cdpscripttest"
+	"github.com/tmc/cdp/cdpscripttest/report"
+)
+
+scripts, err := cdpscripttest.ReportManifest(files)
+if err != nil {
+	t.Fatal(err)
+}
+w, err := report.NewWriter(report.Options{
+	Dir:      reportDir,
+	HTML:     true,
+	Combined: true,
+}, scripts)
+if err != nil {
+	t.Fatal(err)
+}
+defer w.Close()
 ```
 
 The command log is what `Engine.Execute` writes to its `io.Writer`, so capture
 it in a `strings.Builder` rather than discarding it.
 
-## Combined reports
+## Combined and per-script reports
 
-For a suite, one merged report beats a directory of files:
+`report.NewWriter` takes the full script manifest up front and writes an
+initial `index.md` (and `index.html` when `HTML: true`) listing every overview
+script as pending. As each script finishes, call `Update`:
 
 ```go
-w, err := cdpscripttest.NewCombinedReportWriter(combinedPath, names, sources)
-...
-w.Update(cdpscripttest.ScriptReport{
+err = w.Update(report.Script{
 	Name:        name,
 	Source:      archive.Comment,
 	Log:         log,
@@ -34,13 +51,16 @@ w.Update(cdpscripttest.ScriptReport{
 })
 ```
 
-`Update` is called per script as it finishes, so a run that crashes halfway
-still leaves a readable report covering what completed. `GenerateCombinedReport`
-writes them all at once when you already have the full set.
+Each `Update` writes `<ArtifactDir>/report.md` (and `report.html` when
+`HTML: true`) and refreshes the combined index, so a run that crashes halfway
+still leaves a readable report covering what completed. `report.Writer` is not
+safe for concurrent use — serialize `Update` calls when running parallel tests.
+Add `# report:detail` to a script's leading comment block to give it its own
+`report.md` while keeping it out of the combined index.
 
-For Go tests, the compatibility flags `-emit-cdp-report` and
-`-emit-cdp-report-combined` write Markdown reports into the normal artifact
-tree. For a self-contained report tree with native HTML, use:
+For Go tests, `-emit-cdp-report`, `-emit-cdp-report-html`, and
+`-emit-cdp-report-combined` write reports into the active artifact tree. To
+write a self-contained report tree with native HTML in a chosen directory, use:
 
 ```bash
 go test -p 1 -parallel 1 -tags cdp ./cdpscripttest \
@@ -50,9 +70,10 @@ go test -p 1 -parallel 1 -tags cdp ./cdpscripttest \
 ```
 
 This writes `index.md` and `index.html` at `./report`, with each fixture's
-`report.md`, `report.html`, and existing artifacts in `./report/<fixture>/`.
-`-cdp-report-dir` takes precedence over the usual artifact-root selection.
-`-emit-cdp-report-html` writes HTML only when `-cdp-report-dir` is set.
+`report.md`, `report.html`, and artifacts in `./report/<fixture>/`.
+`-cdp-report-dir` takes precedence over the usual artifact-root selection;
+without it, `-emit-cdp-report-html` writes HTML alongside Markdown in whatever
+artifact root is active.
 
 ## Rendering to HTML
 
@@ -62,7 +83,7 @@ step is required.
 
 ## What ends up in a report, and what to redact
 
-`GenerateReport` takes the script source and the execution log. It does not
+`report.Writer` takes the script source and the execution log. It does not
 serialize the environment, so a credential in `os.Environ()` does not land in a
 report merely by being there.
 

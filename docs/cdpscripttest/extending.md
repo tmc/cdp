@@ -126,9 +126,12 @@ if err != nil {
 }
 
 res, err := cdpscripttest.RunFiles(t.Context(), eng, files, cdpscripttest.RunOptions{
-	BaseURL:     srv.URL,
-	ArtifactDir: artifacts,
-	EmitReport:  true,
+	BaseURL: srv.URL,
+	Report: &report.Options{
+		Dir:      artifacts,
+		HTML:     true,
+		Combined: true,
+	},
 	OnResult: func(sr cdpscripttest.ScriptResult) {
 		if sr.Err != nil {
 			t.Errorf("%s: %v", sr.File, sr.Err)
@@ -141,7 +144,11 @@ if err != nil {
 t.Logf("%d passed, %d failed", res.Passed(), res.Failed())
 ```
 
-`RunOptions` also carries `AllocatorOpts` (defaulting to headless) and `Env`.
+`RunOptions` also carries `ArtifactDir`, `AllocatorOpts` (defaulting to
+headless), and `Env`. Setting `Report` (from
+`github.com/tmc/cdp/cdpscripttest/report`) gives each script its own
+subdirectory under `Report.Dir/<name>/` and optionally writes combined
+`index.md` / `index.html` reports.
 `ExpandGlobs` accepts several patterns and handles `...`-style recursion, which
 plain `filepath.Glob` — what `Test` uses — does not.
 
