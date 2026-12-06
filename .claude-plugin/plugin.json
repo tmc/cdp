@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "cdp",
   "description": "Chrome DevTools Protocol browser automation for Claude Code: navigate, screenshot, extract, capture HAR, intercept network, and drive Chrome over MCP.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "Travis Cline",
     "url": "https://github.com/tmc"

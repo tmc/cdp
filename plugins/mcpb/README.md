@@ -27,7 +27,7 @@ cd plugins/mcpb
 npx -y @anthropic-ai/mcpb pack .
 ```
 
-`mcpb pack` validates `manifest.json` and writes `cdp-0.2.0.mcpb`.
+`mcpb pack` validates `manifest.json` and writes `cdp-0.2.1.mcpb`.
 
 ## Install
 
