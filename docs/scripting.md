@@ -42,7 +42,7 @@ A script can carry a shebang line and run as a command in its own right. The
 line lives above the first `-- file --` marker, in the txtar comment section,
 so it is part of the archive rather than something stripped before running:
 
-```
+```cdpscript
 #!/usr/bin/env cdpscript
 # greet - print the title of a page
 #
@@ -58,7 +58,7 @@ chmod +x greet.cdpscript
 ./greet.cdpscript https://example.com
 ```
 
-```
+```text
 Example Domain
 ```
 
@@ -77,7 +77,7 @@ branched on.
 To pass flags to `cdpscript` itself, use `env -S`, which splits the rest of the
 shebang line into separate arguments:
 
-```
+```text
 #!/usr/bin/env -S cdpscript -headless
 ```
 
@@ -98,7 +98,7 @@ directory, so a script run by `cdpscript` cannot `goto` an embedded HTML file.
 
 The repository's own fixtures reach a served page through `$FIXTURE_BASE_URL`:
 
-```
+```cdpscript
 -- main.cdp --
 goto $FIXTURE_BASE_URL/interaction/pages/form-submit.html
 wait '#signup-form'
@@ -121,7 +121,7 @@ not in the fixture suite.
 Scripts take positional arguments as `$ARG1`, `$ARG2`, and so on, with `$ARGC`
 holding the count, and can read environment variables:
 
-```
+```cdpscript
 # usage: search.txtar <query>
 -- main.cdp --
 goto https://example.com/search?q=$ARG1
@@ -153,11 +153,11 @@ The `cdpscripttest` command executes only the comment section. Handed a
 `main.cdp` archive it finds an empty comment, runs nothing, and prints `ok`:
 
 ```bash
-sed 's/Saved Ada/DEFINITELY WRONG/' testdata/interaction/form-submit.txtar > bogus.txtar
+sed 's/Saved Ada/DEFINITELY WRONG/' cdpscripttest/testdata/interaction/form-submit.txtar > bogus.txtar
 cdpscripttest -v bogus.txtar
 ```
 
-```
+```text
     using browser: /Applications/Brave Browser.app/…
 === bogus.txtar
 ok  bogus.txtar

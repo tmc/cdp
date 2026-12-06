@@ -36,7 +36,7 @@ chrome-to-har -headless -url http://localhost:8099/ -output demo.har
 jq -r '.log.entries[] | "\(.request.method) \(.request.url) \(.response.status)"' demo.har
 ```
 
-```
+```text
 GET http://localhost:8099/ 200
 ```
 
@@ -47,7 +47,7 @@ fixes it:
 chrome-to-har -headless -url http://localhost:8099/ -wait-for '#done' -output demo2.har
 ```
 
-```
+```text
 GET http://localhost:8099/ 200
 GET http://localhost:8099/api/items 200
 GET http://localhost:8099/favicon.ico 404
@@ -55,8 +55,10 @@ GET http://localhost:8099/favicon.ico 404
 
 `-wait-for` waits for a selector; `-wait-stable` waits for the network and DOM
 to go quiet, which is what you want when you do not know a selector to wait on.
-To keep the archive to what you care about, filter it with `-urls` and `-omit`,
-or stop requests from being made at all with `-block`.
+To keep the archive to what you care about, filter entries with `-filter` (a jq
+expression), or stop requests from being made at all with `-block-enabled` and
+`-block-domain`, `-block-url`, `-block-regex`, `-block-ads`, or
+`-block-tracking`.
 
 (The fixture server used above is the one from the
 [Quickstart](/docs/quickstart).)
@@ -68,7 +70,7 @@ session and impossible for one that never ends. Both `chrome-to-har -stream`
 and `cdp -harl` emit one JSON object per entry as it arrives:
 
 ```bash
-chrome-to-har -url https://example.com -stream -urls 'api\.example\.com'
+chrome-to-har -url https://example.com -stream -filter 'select(.request.url | test("api\\.example\\.com"))'
 cdp -harl -harl-file session.har.jsonl
 ```
 

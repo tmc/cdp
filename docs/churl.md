@@ -130,7 +130,9 @@ churl --stable-timeout 60 https://slow.example.com
 ```
 
 `--wait-for-challenge` is on by default and waits out anti-bot interstitials
-such as Cloudflare's.
+such as Cloudflare's. When a default headless run gets stuck on an
+interstitial, `churl` automatically relaunches a headed browser and retries
+(unless `--remote-host` is set, since a remote browser cannot be relaunched).
 
 ## Proxies
 

@@ -16,7 +16,7 @@ as an interactive shell, and as MCP tools an agent can call.
 cdp -headless -url https://example.com -render body
 ```
 
-```
+```markdown
 # Example Domain
 
 This domain is for use in documentation examples without needing permission. Avoid use in operations.
@@ -40,6 +40,10 @@ mode for working out what a page needs before writing it down:
 ```bash
 cdp -shell
 ```
+
+On Unix, `Ctrl-Z` suspends the interactive shell cleanly: it restores the
+terminal to cooked mode, sends `SIGTSTP`, and waits for `SIGCONT` (`fg`)
+before re-entering raw mode and redrawing the prompt and current line buffer.
 
 **MCP.** `cdp --mcp` exposes the same operations as tools for an agent. See
 [Use cdp as an MCP server](/docs/plugins).
@@ -77,7 +81,7 @@ once:
 cdp -headless -url https://example.com -extract h1
 ```
 
-```
+```text
 "{\"text\":\"Example Domain\"}"
 ```
 
@@ -98,7 +102,7 @@ shot.png'`, not `shot.png`. This is the easy typo to make, and it fails badly:
 a bare path is read as a selector, so cdp waits the full timeout for an element
 named `shot.png` before giving up.
 
-```
+```text
 Error: [general_error] Screenshot failed: screenshot selector "shot.png": context deadline exceeded
 ```
 
@@ -118,4 +122,4 @@ That took 63 seconds against this tree and exits 1. `-timeout` bounds the wait:
 - [Capture network traffic](/docs/capturing-traffic) — recording what a page fetches.
 - [Use cdp as an MCP server](/docs/plugins) — the agent-facing surface.
 - [Command reference](/docs/commands) — `go doc ./cmd/cdp` for every flag.
-- [Known issues](/docs/known-issues) — what is broken today.
+- [Known limitations](/docs/troubleshooting#known-limitations) — current caveats and sharp edges.
