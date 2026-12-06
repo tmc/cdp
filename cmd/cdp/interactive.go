@@ -599,6 +599,9 @@ type terminalShellReader struct {
 	oldState *term.State
 	history  *[]string
 	complete func(string) []string
+	enterRaw func() error
+	exitRaw  func() error
+	suspend  func() error
 }
 
 func newShellReader(in *os.File, out io.Writer, history *[]string, complete func(string) []string) (shellReader, error) {
@@ -626,6 +629,9 @@ func (r *terminalShellReader) Close() error {
 }
 
 func (r *terminalShellReader) makeRaw() error {
+	if r.enterRaw != nil {
+		return r.enterRaw()
+	}
 	if r.oldState != nil {
 		return nil
 	}
@@ -638,12 +644,22 @@ func (r *terminalShellReader) makeRaw() error {
 }
 
 func (r *terminalShellReader) restoreTerminal() error {
+	if r.exitRaw != nil {
+		return r.exitRaw()
+	}
 	if r.oldState == nil {
 		return nil
 	}
 	err := term.Restore(int(r.in.Fd()), r.oldState)
 	r.oldState = nil
 	return err
+}
+
+func (r *terminalShellReader) suspendSelf() error {
+	if r.suspend != nil {
+		return r.suspend()
+	}
+	return suspendProcess()
 }
 
 func (r *terminalShellReader) ReadCommand(prompt string, cont func(string) bool) (string, error) {
@@ -694,6 +710,16 @@ func (r *terminalShellReader) readPhysicalLine(prompt string) (string, error) {
 				fmt.Fprint(r.out, "\r\n")
 				return "", io.EOF
 			}
+		case 0x1a: // Ctrl-Z
+			fmt.Fprint(r.out, "\r\n")
+			_ = r.restoreTerminal()
+			if err := r.suspendSelf(); err != nil {
+				return "", err
+			}
+			if err := r.makeRaw(); err != nil {
+				return "", err
+			}
+			r.redrawLine(prompt, buf, pos)
 		case 0x01: // Ctrl-A
 			pos = 0
 			r.redrawLine(prompt, buf, pos)
