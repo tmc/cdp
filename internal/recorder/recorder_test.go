@@ -9,9 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
@@ -86,12 +84,6 @@ func TestFetchContentLength(t *testing.T) {
 	}
 }
 
-// timeToMonotonicTime is a helper to convert time.Time to *cdp.MonotonicTime
-func timeToMonotonicTime(t time.Time) *cdp.MonotonicTime {
-	mt := cdp.MonotonicTime(t)
-	return &mt
-}
-
 func TestBuildStreamEntryEncodesBinaryBody(t *testing.T) {
 	t.Parallel()
 
@@ -113,7 +105,17 @@ func TestBuildStreamEntryEncodesBinaryBody(t *testing.T) {
 	if content.Encoding != "base64" {
 		t.Fatalf("encoding = %q, want base64", content.Encoding)
 	}
-	decoded, err := base64.StdEncoding.DecodeString(content.Text)
+	data, err := marshalHAR(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Response struct{ Content struct{ Text string } }
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(wire.Response.Content.Text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +137,19 @@ func TestMaxBodyBytesTruncatesWithMetadata(t *testing.T) {
 	content := &har.Content{MimeType: "text/plain"}
 	setContentBody(content, "text/plain", captured)
 
-	if content.Text != "abcd" {
+	if string(content.Text) != "abcd" {
 		t.Fatalf("text = %q, want truncated body", content.Text)
+	}
+	data, err := marshalHAR(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct{ Text string }
+	if err := json.Unmarshal(data, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire.Text != "abcd" {
+		t.Errorf("HAR text = %q, want abcd", wire.Text)
 	}
 	if content.Size != 6 {
 		t.Fatalf("size = %d, want original size", content.Size)
@@ -181,7 +194,7 @@ func TestRecorderStreaming(t *testing.T) {
 				},
 				&network.EventLoadingFinished{
 					RequestID: "1",
-					Timestamp: timeToMonotonicTime(time.Now()),
+					Timestamp: 1.25,
 				},
 			},
 			want: 2, // One for RequestWillBeSent, one for ResponseReceived

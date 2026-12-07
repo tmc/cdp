@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
@@ -20,6 +19,7 @@ func record(t *testing.T, r *Recorder, urls ...string) {
 		id := network.RequestID(strconv.Itoa(i))
 		handler(&network.EventRequestWillBeSent{
 			RequestID: id,
+			Timestamp: 1,
 			Request:   &network.Request{URL: url, Method: "GET"},
 		})
 		handler(&network.EventResponseReceived{
@@ -28,7 +28,7 @@ func record(t *testing.T, r *Recorder, urls ...string) {
 		})
 		handler(&network.EventLoadingFinished{
 			RequestID: id,
-			Timestamp: timeToMonotonicTime(time.Now()),
+			Timestamp: 1.25,
 		})
 	}
 }
@@ -87,6 +87,11 @@ func TestHARAppliesFilter(t *testing.T) {
 			if err != nil {
 				t.Fatalf("HAR() error = %v", err)
 			}
+			for _, entry := range h.Log.Entries {
+				if entry.Time != 250 {
+					t.Errorf("HAR time = %v ms, want 250", entry.Time)
+				}
+			}
 			got := entryURLs(h)
 			if len(got) != len(tt.want) {
 				t.Fatalf("HAR entries = %v, want %v", got, tt.want)
@@ -116,7 +121,7 @@ func TestHARAppliesTemplate(t *testing.T) {
 	if len(h.Log.Entries) != 1 {
 		t.Fatalf("got %d entries, want 1", len(h.Log.Entries))
 	}
-	got := h.Log.Entries[0].Response.Content.Text
+	got := string(h.Log.Entries[0].Response.Content.Text)
 	if want := "GET https://example.com/api/data"; got != want {
 		t.Errorf("templated entry = %q, want %q", got, want)
 	}

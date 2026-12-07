@@ -15,13 +15,14 @@ import (
 	"github.com/chromedp/cdproto/css"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/profiler"
+	"github.com/chromedp/chromedp"
 )
 
 // Collector gathers code coverage from an active browser context.
 // It does not write to disk; callers handle persistence.
 type Collector struct {
 	mu        sync.Mutex
-	outerCtx  context.Context // carries the CDP executor; survives page reloads
+	outerCtx  context.Context // target context used for snapshots
 	running   bool
 	snapshots []*Snapshot
 	verbose   bool
@@ -106,17 +107,8 @@ func New(verbose bool) *Collector {
 	}
 }
 
-// Start enables profiling and begins coverage collection. Call it as a browser
-// action, so that ctx carries a CDP executor:
-//
-//	chromedp.Run(browserCtx, chromedp.ActionFunc(c.Start))
-//
-// Taking the executor from ctx rather than a chromedp context keeps this
-// package independent of which chromedp implementation the caller uses.
-//
-// Start retains ctx for later snapshots, so ctx must outlive the collector.
-// The executor it carries survives page reloads, which reset only the inner
-// target context.
+// Start enables profiling and begins coverage collection on the target in ctx.
+// The context must remain live until the collector stops.
 func (c *Collector) Start(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -124,23 +116,26 @@ func (c *Collector) Start(ctx context.Context) error {
 	if c.running {
 		return fmt.Errorf("coverage collection already running")
 	}
-	if cdp.ExecutorFromContext(ctx) == nil {
+	if chromedp.FromContext(ctx) == nil {
 		return fmt.Errorf("no CDP executor in context")
 	}
 
-	if err := profiler.Enable().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, profiler.Enable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("enable profiler: %w", err)
 	}
-	if _, err := debugger.Enable().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, debugger.Enable, debugger.EnableParams{}); err != nil {
 		return fmt.Errorf("enable debugger: %w", err)
 	}
-	if _, err := profiler.StartPreciseCoverage().WithCallCount(true).WithDetailed(true).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, profiler.StartPreciseCoverage, profiler.StartPreciseCoverageParams{
+		CallCount: new(true),
+		Detailed:  new(true),
+	}); err != nil {
 		return fmt.Errorf("start precise coverage: %w", err)
 	}
-	if err := css.Enable().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, css.Enable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("enable css: %w", err)
 	}
-	if err := css.StartRuleUsageTracking().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, css.StartRuleUsageTracking, cdp.Empty{}); err != nil {
 		return fmt.Errorf("start css rule tracking: %w", err)
 	}
 
@@ -175,23 +170,24 @@ func (c *Collector) TakeSnapshot(name string) (*Snapshot, error) {
 
 // collect fills snap with the JavaScript and CSS coverage collected so far.
 func (c *Collector) collect(ctx context.Context, snap *Snapshot) error {
-	jsCoverage, _, err := profiler.TakePreciseCoverage().Do(ctx)
+	jsRes, err := chromedp.Call(ctx, profiler.TakePreciseCoverage, cdp.Empty{})
 	if err != nil {
 		return fmt.Errorf("take js coverage: %w", err)
 	}
 
-	for _, sc := range jsCoverage {
+	for _, sc := range jsRes.Result {
 		if sc.URL == "" || strings.HasPrefix(sc.URL, "data:") {
 			continue
 		}
 
-		source, _, err := debugger.GetScriptSource(sc.ScriptID).Do(ctx)
+		srcRes, err := chromedp.Call(ctx, debugger.GetScriptSource, debugger.GetScriptSourceParams{ScriptID: sc.ScriptID})
 		if err != nil {
 			if c.verbose {
 				fmt.Printf("coverage: skip script %s: %v\n", sc.URL, err)
 			}
 			continue
 		}
+		source := srcRes.ScriptSource
 
 		cov := &ScriptCoverage{
 			URL:    sc.URL,
@@ -242,13 +238,14 @@ func (c *Collector) collect(ctx context.Context, snap *Snapshot) error {
 	}
 
 	// Collect CSS coverage delta.
-	cssRules, _, err := css.TakeCoverageDelta().Do(ctx)
+	cssRes, err := chromedp.Call(ctx, css.TakeCoverageDelta, cdp.Empty{})
 	if err != nil {
 		if c.verbose {
 			fmt.Printf("coverage: css delta: %v\n", err)
 		}
 		return nil // CSS failure is non-fatal
 	}
+	cssRules := cssRes.Coverage
 	bySheet := make(map[string]*CSSCoverage)
 	for _, rule := range cssRules {
 		id := string(rule.StyleSheetID)
@@ -290,13 +287,13 @@ func (c *Collector) Stop() error {
 
 // disable turns off the profiling domains enabled by Start.
 func (c *Collector) disable(ctx context.Context) error {
-	if err := profiler.StopPreciseCoverage().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, profiler.StopPreciseCoverage, cdp.Empty{}); err != nil {
 		return fmt.Errorf("stop precise coverage: %w", err)
 	}
-	if err := profiler.Disable().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, profiler.Disable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("disable profiler: %w", err)
 	}
-	if _, err := css.StopRuleUsageTracking().Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, css.StopRuleUsageTracking, cdp.Empty{}); err != nil {
 		return fmt.Errorf("stop css tracking: %w", err)
 	}
 	return nil

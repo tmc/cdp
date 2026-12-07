@@ -152,7 +152,7 @@ func (r *Recorder) handleGRPCCapture(payload string) {
 					Content: &har.Content{
 						MimeType: respMIME,
 						Size:     int64(len(ev.Full)),
-						Text:     ev.Full,
+						Text:     []byte(ev.Full),
 					},
 				},
 			}
@@ -240,7 +240,7 @@ func (r *Recorder) handleDataChannelCapture(payload string) {
 					Content: &har.Content{
 						MimeType: mimeType,
 						Size:     int64(len(ev.Data)),
-						Text:     ev.Data,
+						Text:     []byte(ev.Data),
 					},
 				},
 			}
@@ -280,7 +280,7 @@ func (r *Recorder) handleDataChannelCapture(payload string) {
 					Content: &har.Content{
 						MimeType: "application/sdp",
 						Size:     int64(len(ev.SDP)),
-						Text:     ev.SDP,
+						Text:     []byte(ev.SDP),
 					},
 				},
 			}
@@ -320,7 +320,7 @@ func (r *Recorder) handleDataChannelCapture(payload string) {
 					Content: &har.Content{
 						MimeType: "application/candidate",
 						Size:     int64(len(ev.Candidate)),
-						Text:     ev.Candidate,
+						Text:     []byte(ev.Candidate),
 					},
 				},
 			}

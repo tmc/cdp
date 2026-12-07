@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // AccessibilityNode represents a node in the accessibility tree.
@@ -448,8 +448,8 @@ func (p *Page) GetAccessibilitySnapshot(opts SnapshotOptions) (*EnhancedSnapshot
 })()
 `
 
-	var rawTree map[string]interface{}
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(js, &rawTree)); err != nil {
+	rawTree, err := chromedp.Run(p.ctx, chromedp.Evaluate[map[string]interface{}](js))
+	if err != nil {
 		return nil, fmt.Errorf("extracting accessibility tree: %w", err)
 	}
 

@@ -2,29 +2,31 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"errors"
-
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // StabilityDetector monitors various page loading signals to determine when a page is stable
 type StabilityDetector struct {
-	page     *Page
-	config   *StabilityConfig
-	metrics  *StabilityMetrics
-	mu       sync.RWMutex
-	started  bool
-	stopChan chan struct{}
+	lifecycle     sync.Mutex
+	stopListening context.CancelFunc
+	page          *Page
+	config        *StabilityConfig
+	metrics       *StabilityMetrics
+	mu            sync.RWMutex
+	started       bool
+	stopChan      chan struct{}
 }
 
 // StabilityConfig configures stability detection behavior
@@ -130,53 +132,62 @@ func NewStabilityDetector(page *Page, config *StabilityConfig) *StabilityDetecto
 
 // Start begins monitoring page stability
 func (sd *StabilityDetector) Start() error {
-	sd.mu.Lock()
-	defer sd.mu.Unlock()
+	sd.lifecycle.Lock()
+	defer sd.lifecycle.Unlock()
 
 	if sd.started {
 		return nil
 	}
 
 	// Enable necessary Chrome DevTools domains
-	if err := chromedp.Run(sd.page.ctx,
-		network.Enable(),
-		dom.Enable(),
-		page.Enable(),
-		runtime.Enable(),
-	); err != nil {
-		return fmt.Errorf("enabling DevTools domains for stability detection: %w", err)
+	if _, err := chromedp.Call(sd.page.ctx, network.Enable, network.EnableParams{}); err != nil {
+		return fmt.Errorf("enable network: %w", err)
+	}
+	if _, err := chromedp.Call(sd.page.ctx, dom.Enable, dom.EnableParams{}); err != nil {
+		return fmt.Errorf("enable dom: %w", err)
+	}
+	if _, err := chromedp.Call(sd.page.ctx, page.Enable, page.EnableParams{}); err != nil {
+		return fmt.Errorf("enable page: %w", err)
+	}
+	if _, err := chromedp.Call(sd.page.ctx, runtime.Enable, cdp.Empty{}); err != nil {
+		return fmt.Errorf("enable runtime: %w", err)
 	}
 
 	// Set up event listeners
-	chromedp.ListenTarget(sd.page.ctx, sd.handleEvent)
+	listenCtx, cancel := context.WithCancel(sd.page.ctx)
+	if err := chromedp.Listen(listenCtx, sd.handleEvent); err != nil {
+		cancel()
+		return err
+	}
 
 	// Inject DOM mutation observer
 	if err := sd.injectDOMMutationObserver(); err != nil {
+		cancel()
 		return fmt.Errorf("injecting DOM mutation observer: %w", err)
 	}
 
+	sd.stopListening = cancel
 	sd.started = true
 	return nil
 }
 
 // Stop stops monitoring page stability
 func (sd *StabilityDetector) Stop() {
-	sd.mu.Lock()
-	defer sd.mu.Unlock()
+	sd.lifecycle.Lock()
+	defer sd.lifecycle.Unlock()
 
 	if sd.started {
 		close(sd.stopChan)
 		sd.stopChan = make(chan struct{})
+		sd.stopListening()
 		sd.started = false
 	}
 }
 
 // WaitForStability waits for the page to reach a stable state
 func (sd *StabilityDetector) WaitForStability(ctx context.Context) error {
-	if !sd.started {
-		if err := sd.Start(); err != nil {
-			return err
-		}
+	if err := sd.Start(); err != nil {
+		return err
 	}
 
 	// Create a timeout context
@@ -322,6 +333,7 @@ func (sd *StabilityDetector) waitForDOMStability(ctx context.Context) error {
 
 	// Re-inject mutation observer to ensure it's active
 	if err := sd.injectDOMMutationObserver(); err != nil {
+		cancel()
 		return err
 	}
 
@@ -432,10 +444,7 @@ func (sd *StabilityDetector) waitForJSExecution(ctx context.Context) error {
 		}
 
 		// Wait for next animation frame
-		var frameComplete bool
-		err := chromedp.Run(jsCtx,
-			chromedp.Evaluate(`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`, &frameComplete),
-		)
+		err := chromedp.Do(jsCtx, chromedp.Evaluate[chromedp.Void](`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`, chromedp.EvalAwaitPromise))
 		if err != nil {
 			return fmt.Errorf("waiting for animation frame: %w", err)
 		}
@@ -447,15 +456,14 @@ func (sd *StabilityDetector) waitForJSExecution(ctx context.Context) error {
 		}
 
 		// Wait for browser idle time
-		var idleComplete bool
-		err := chromedp.Run(jsCtx,
-			chromedp.Evaluate(`new Promise(resolve => {
+		err := chromedp.Do(jsCtx,
+			chromedp.Evaluate[chromedp.Void](`new Promise(resolve => {
 				if ('requestIdleCallback' in window) {
 					requestIdleCallback(() => resolve(true), { timeout: 1000 });
 				} else {
 					setTimeout(() => resolve(true), 0);
 				}
-			})`, &idleComplete),
+			})`, chromedp.EvalAwaitPromise),
 		)
 		if err != nil {
 			return fmt.Errorf("waiting for idle callback: %w", err)
@@ -504,7 +512,7 @@ func (sd *StabilityDetector) handleEvent(ev interface{}) {
 		sd.handleRequestEnd(ev.RequestID)
 	case *runtime.EventConsoleAPICalled:
 		// Handle DOM mutation events from our injected observer
-		if ev.Type == runtime.APITypeLog {
+		if ev.Type == runtime.ConsoleAPICalledTypeLog {
 			for _, arg := range ev.Args {
 				if arg.Value != nil && len(arg.Value) > 0 {
 					// Convert to string to check for our mutation marker
@@ -578,7 +586,7 @@ func (sd *StabilityDetector) injectDOMMutationObserver() error {
 		}
 	`
 
-	return chromedp.Run(sd.page.ctx, chromedp.Evaluate(script, nil))
+	return chromedp.Do(sd.page.ctx, chromedp.Evaluate[chromedp.Void](script))
 }
 
 // GetMetrics returns current stability metrics
