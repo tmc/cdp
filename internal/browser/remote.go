@@ -156,8 +156,9 @@ func (b *Browser) ConnectToExistingTab(ctx context.Context, browserWSURL string,
 	return nil
 }
 
-// ConnectToTabWebSocket connects to a specific tab via its WebSocket URL
-// Uses WithExistingTarget to attach to the existing tab instead of creating a new one
+// ConnectToTabWebSocket connects to a specific tab via its WebSocket URL.
+// Uses chromedp.WithTargetID and chromedp.WithDetachOnCancel to attach to
+// the existing tab instead of creating a new one.
 func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) error {
 	// Extract the target ID from the WebSocket URL
 	// URL format: ws://localhost:9222/devtools/page/{targetID}
@@ -207,8 +208,9 @@ func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) er
 		log.Printf("Created remote allocator")
 	}
 
-	// Create a context directly with WithExistingTarget from the allocator
-	// Don't initialize a parent context first - that would create a new tab
+	// Attach directly to the existing target from the allocator with WithTargetID
+	// and WithDetachOnCancel. Don't initialize a parent context first - that would
+	// create a new tab.
 	var tabCtx context.Context
 	var tabCancel context.CancelFunc
 

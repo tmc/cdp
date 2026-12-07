@@ -113,10 +113,9 @@ func (w *webMCPCollector) listInvocations(last int) []webMCPInvocation {
 // enableWebMCP enables the WebMCP domain and starts listening for events.
 // Falls back to JS API mode if the CDP domain is unavailable (-32601).
 //
-// All CDP calls here use chromedp.ActionFunc and direct protocol calls
-// rather than sequential chromedp.Run calls. This avoids deadlocks: chromedp
-// serializes actions through a single executor per target, so if webmcp.Enable
-// hangs, subsequent chromedp.Run calls on the same context would block forever.
+// The enable call uses chromedp.Call with a timeout goroutine rather than
+// sequential chromedp.Do calls so that if webmcp.Enable hangs, it cannot block
+// subsequent actions on the target indefinitely.
 func enableWebMCP(ctx context.Context) (*webMCPCollector, error) {
 	collector := newWebMCPCollector()
 

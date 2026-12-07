@@ -3413,7 +3413,7 @@ func main() {
 			// Register the listener on browserCtx (long-lived) BEFORE
 			// calling sc.Enable, so the initial scriptParsed burst that
 			// Debugger.enable triggers is delivered. Registering it on
-			// the ActionFunc's ctx (which is canceled when the action
+			// the chromedp.Func callback's ctx (which is canceled when the action
 			// returns) would leave the listener immediately stale.
 			_ = chromedp.Listen(browserCtx, sc.Listener(browserCtx))
 			if err := chromedp.Do(browserCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
