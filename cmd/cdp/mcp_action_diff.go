@@ -14,7 +14,7 @@ import (
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Action diff tool ---
@@ -104,16 +104,13 @@ Params is a JSON string, e.g. {"selector": "@1"}, {"selector": "coord:100,200"},
 
 // captureViewportPNG captures the current viewport as PNG.
 func captureViewportPNG(ctx context.Context) ([]byte, error) {
-	var buf []byte
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		buf, err = page.CaptureScreenshot().
-			WithFormat(page.CaptureScreenshotFormatPng).Do(ctx)
-		return err
-	})); err != nil {
+	res, err := chromedp.Call(ctx, page.CaptureScreenshot, page.CaptureScreenshotParams{
+		Format: page.CaptureScreenshotFormatPng,
+	})
+	if err != nil {
 		return nil, err
 	}
-	return buf, nil
+	return res.Data, nil
 }
 
 // executeActionWithTimeout wraps executeAction with a deadline.
@@ -130,7 +127,7 @@ func executeAction(ctx context.Context, s *mcpSession, action string, params act
 		if params.Selector == "" {
 			return fmt.Errorf("click requires selector")
 		}
-		return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		return chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			if p, ok, err := parseCoordSelector(params.Selector); ok || err != nil {
 				if err != nil {
 					return err
@@ -144,7 +141,8 @@ func executeAction(ctx context.Context, s *mcpSession, action string, params act
 			if backendID != 0 {
 				return clickByBackendNodeID(ctx, backendID)
 			}
-			return chromedp.Click(params.Selector, chromedp.ByQuery).Do(ctx)
+			_, err = chromedp.Click(chromedp.CSS(params.Selector))(ctx, t)
+			return err
 		}))
 	case "type":
 		if params.Selector == "" {
@@ -154,7 +152,7 @@ func executeAction(ctx context.Context, s *mcpSession, action string, params act
 		if params.Submit {
 			text += "\n"
 		}
-		return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		return chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			backendID, err := resolveRefWithRecovery(ctx, s.refs, params.Selector)
 			if err != nil {
 				return err
@@ -162,13 +160,14 @@ func executeAction(ctx context.Context, s *mcpSession, action string, params act
 			if backendID != 0 {
 				return typeByBackendNodeID(ctx, backendID, text)
 			}
-			return chromedp.SendKeys(params.Selector, text, chromedp.ByQuery).Do(ctx)
+			_, err = chromedp.SendKeys(chromedp.CSS(params.Selector), text)(ctx, t)
+			return err
 		}))
 	case "navigate":
 		if params.URL == "" {
 			return fmt.Errorf("navigate requires url")
 		}
-		return chromedp.Run(ctx, chromedp.Navigate(params.URL))
+		return chromedp.Do(ctx, chromedp.Navigate(params.URL))
 	default:
 		return fmt.Errorf("unsupported action %q (use click, type, or navigate)", action)
 	}

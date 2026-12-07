@@ -9,7 +9,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Emulation tools ---
@@ -114,15 +114,24 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 			return nil, nil, fmt.Errorf("set_device: unknown device %q (available: %s)", input.Device, strings.Join(names, ", "))
 		}
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			if err := emulation.SetDeviceMetricsOverride(preset.Width, preset.Height, preset.ScaleFactor, preset.IsMobile).Do(ctx); err != nil {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+			if _, err := chromedp.Call(ctx, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+				Width:             preset.Width,
+				Height:            preset.Height,
+				DeviceScaleFactor: preset.ScaleFactor,
+				Mobile:            preset.IsMobile,
+			}); err != nil {
 				return fmt.Errorf("set metrics: %w", err)
 			}
-			if err := emulation.SetTouchEmulationEnabled(preset.HasTouch).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{
+				Enabled: preset.HasTouch,
+			}); err != nil {
 				return fmt.Errorf("set touch: %w", err)
 			}
 			if preset.UserAgent != "" {
-				if err := emulation.SetUserAgentOverride(preset.UserAgent).Do(ctx); err != nil {
+				if _, err := chromedp.Call(ctx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+					UserAgent: preset.UserAgent,
+				}); err != nil {
 					return fmt.Errorf("set user agent: %w", err)
 				}
 			}
@@ -164,7 +173,12 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 			latency = input.CustomLatency
 		}
 
-		if err := chromedp.Run(actx, network.OverrideNetworkState(offline, latency, download, upload)); err != nil {
+		if _, err := chromedp.Call(actx, network.OverrideNetworkState, network.OverrideNetworkStateParams{
+			Offline:            offline,
+			Latency:            latency,
+			DownloadThroughput: download,
+			UploadThroughput:   upload,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_throttling: network: %w", err)
 		}
 
@@ -174,7 +188,9 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 			if cpuRate > 20 {
 				cpuRate = 20
 			}
-			if err := chromedp.Run(actx, emulation.SetCPUThrottlingRate(cpuRate)); err != nil {
+			if _, err := chromedp.Call(actx, emulation.SetCPUThrottlingRate, emulation.SetCPUThrottlingRateParams{
+				Rate: cpuRate,
+			}); err != nil {
 				return nil, nil, fmt.Errorf("set_throttling: cpu: %w", err)
 			}
 		}
@@ -203,7 +219,12 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 			scale = 1
 		}
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, emulation.SetDeviceMetricsOverride(input.Width, input.Height, scale, input.Mobile)); err != nil {
+		if _, err := chromedp.Call(actx, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+			Width:             input.Width,
+			Height:            input.Height,
+			DeviceScaleFactor: scale,
+			Mobile:            input.Mobile,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_viewport: %w", err)
 		}
 		return &mcp.CallToolResult{
@@ -216,14 +237,11 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 		Description: "Override the browser user agent string",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input SetUserAgentInput) (*mcp.CallToolResult, any, error) {
 		actx := s.activeCtx()
-		cmd := emulation.SetUserAgentOverride(input.UserAgent)
-		if input.AcceptLanguage != "" {
-			cmd = cmd.WithAcceptLanguage(input.AcceptLanguage)
-		}
-		if input.Platform != "" {
-			cmd = cmd.WithPlatform(input.Platform)
-		}
-		if err := chromedp.Run(actx, cmd); err != nil {
+		if _, err := chromedp.Call(actx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+			UserAgent:      input.UserAgent,
+			AcceptLanguage: input.AcceptLanguage,
+			Platform:       input.Platform,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_user_agent: %w", err)
 		}
 		return &mcp.CallToolResult{
@@ -236,7 +254,12 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 		Description: "Enable or disable network offline emulation",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input SetOfflineInput) (*mcp.CallToolResult, any, error) {
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, network.OverrideNetworkState(input.Offline, 0, -1, -1)); err != nil {
+		if _, err := chromedp.Call(actx, network.OverrideNetworkState, network.OverrideNetworkStateParams{
+			Offline:            input.Offline,
+			Latency:            0,
+			DownloadThroughput: -1,
+			UploadThroughput:   -1,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_offline: %w", err)
 		}
 		state := "online"
@@ -257,12 +280,11 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 			accuracy = 1
 		}
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return emulation.SetGeolocationOverride().
-				WithLatitude(input.Latitude).
-				WithLongitude(input.Longitude).
-				WithAccuracy(accuracy).Do(ctx)
-		})); err != nil {
+		if _, err := chromedp.Call(actx, emulation.SetGeolocationOverride, emulation.SetGeolocationOverrideParams{
+			Latitude:  new(input.Latitude),
+			Longitude: new(input.Longitude),
+			Accuracy:  new(accuracy),
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_geolocation: %w", err)
 		}
 		return &mcp.CallToolResult{
@@ -279,7 +301,9 @@ func registerEmulationTools(server *mcp.Server, s *mcpSession) {
 		for k, v := range input.Headers {
 			headers[k] = v
 		}
-		if err := chromedp.Run(actx, network.SetExtraHTTPHeaders(headers)); err != nil {
+		if _, err := chromedp.Call(actx, network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{
+			Headers: headers,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_extra_headers: %w", err)
 		}
 		return &mcp.CallToolResult{

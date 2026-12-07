@@ -15,11 +15,29 @@ import (
 	"github.com/chromedp/cdproto/accessibility"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
 )
+
+type browserObservationSessionKey struct{}
+
+func withObservationSession(ctx context.Context, sess cdp.Session) context.Context {
+	return context.WithValue(ctx, browserObservationSessionKey{}, sess)
+}
+
+func observationSession(ctx context.Context) (cdp.Session, error) {
+	if sess, ok := ctx.Value(browserObservationSessionKey{}).(cdp.Session); ok && sess != nil {
+		return sess, nil
+	}
+	c := chromedp.FromContext(ctx)
+	if c == nil || c.Target == nil {
+		return nil, fmt.Errorf("browser target unavailable")
+	}
+	return c.Target, nil
+}
 
 type browserObserveInput struct {
 	FrameID string `json:"frame_id,omitempty"`
@@ -131,7 +149,7 @@ func (s *mcpSession) withBrowserObservation(ctx context.Context, timeout time.Du
 	}
 	runCtx, stop := requestToolCtx(ctx, actx, timeout)
 	defer stop()
-	return chromedp.Run(runCtx, chromedp.ActionFunc(func(ctx context.Context) error {
+	return chromedp.Do(runCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 		return f(ctx, actx)
 	}))
 }
@@ -142,35 +160,51 @@ func browserDocument(ctx context.Context, frameID cdp.FrameID) (browserObserveOu
 	if c == nil || c.Target == nil {
 		return out, fmt.Errorf("browser target unavailable")
 	}
-	out.TargetID = string(c.Target.TargetID)
-	tree, err := page.GetFrameTree().Do(ctx)
+	sess, err := observationSession(ctx)
 	if err != nil {
 		return out, err
 	}
+	out.TargetID = string(c.Target.TargetID)
+	treeRes, err := cdp.Call(ctx, sess, page.GetFrameTree, cdp.Empty{})
+	if err != nil {
+		return out, err
+	}
+	tree := treeRes.FrameTree
 	frame := findBrowserFrame(tree, frameID)
 	if frame == nil {
 		return out, fmt.Errorf("browser frame %q unavailable", frameID)
 	}
-	world, err := page.CreateIsolatedWorld(frame.ID).WithWorldName("cdp-browser-observation").Do(ctx)
+	worldRes, err := cdp.Call(ctx, sess, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{
+		FrameID:   frame.ID,
+		WorldName: "cdp-browser-observation",
+	})
 	if err != nil {
 		return out, fmt.Errorf("frame execution world: %w", err)
 	}
+	world := worldRes.ExecutionContextID
 	out.world = world
 	// GetDocument resets the protocol's frontend node bindings, invalidating
 	// chromedp's cached tree. Describe the document through a runtime handle
 	// instead so observation does not break later selector queries.
-	object, exception, err := runtime.Evaluate("document").WithContextID(world).Do(ctx)
+	evalRes, err := cdp.Call(ctx, sess, runtime.Evaluate, runtime.EvaluateParams{
+		Expression: "document",
+		ContextID:  world,
+	})
 	if err != nil {
 		return out, err
 	}
-	if exception != nil || object == nil || object.ObjectID == "" {
+	if evalRes.ExceptionDetails != nil || evalRes.Result == nil || evalRes.Result.ObjectID == "" {
 		return out, fmt.Errorf("browser document object unavailable")
 	}
-	defer runtime.ReleaseObject(object.ObjectID).Do(ctx)
-	root, err := dom.DescribeNode().WithObjectID(object.ObjectID).Do(ctx)
+	object := evalRes.Result
+	defer func() {
+		_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: object.ObjectID})
+	}()
+	rootRes, err := cdp.Call(ctx, sess, dom.DescribeNode, dom.DescribeNodeParams{ObjectID: object.ObjectID})
 	if err != nil {
 		return out, err
 	}
+	root := rootRes.Node
 	if tree == nil || tree.Frame == nil || root == nil || root.BackendNodeID == 0 {
 		return out, fmt.Errorf("browser document unavailable")
 	}
@@ -217,15 +251,21 @@ func (s *mcpSession) captureBrowserObservation(ctx, actx context.Context, frames
 	if err != nil {
 		return nil, err
 	}
+	sess, err := observationSession(ctx)
+	if err != nil {
+		return nil, err
+	}
 	refs := newRefRegistry()
-	if err := accessibility.Enable().Do(ctx); err != nil {
+	if _, err := cdp.Call(ctx, sess, accessibility.Enable, cdp.Empty{}); err != nil {
 		return nil, fmt.Errorf("accessibility observation: %w", err)
 	}
-	nodes, err := accessibility.GetFullAXTree().WithFrameID(cdp.FrameID(before.FrameID)).Do(ctx)
+	axRes, err := cdp.Call(ctx, sess, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{
+		FrameID: cdp.FrameID(before.FrameID),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("accessibility observation: %w", err)
 	}
-	tree := formatAXSnapshot(nodes, refs)
+	tree := formatAXSnapshot(axRes.Nodes, refs)
 	after, err := browserDocument(ctx, cdp.FrameID(before.FrameID))
 	if err != nil {
 		return nil, err
@@ -264,24 +304,28 @@ func (s *mcpSession) actOnBrowserObservation(ctx, actx context.Context, in brows
 		out.ErrorText = err.Error()
 		return out
 	}
-	tracker := &browserActionExecutor{base: cdp.ExecutorFromContext(ctx)}
-	actionCtx := cdp.WithExecutor(ctx, tracker)
+	baseSess, err := observationSession(ctx)
+	if err != nil {
+		out.ErrorText = err.Error()
+		return out
+	}
+	tracker := &browserActionExecutor{Session: baseSess}
 	navigationAck := false
 	switch in.Action {
 	case "navigate":
-		navigationAck, err = navigateObservedBrowserFrame(actionCtx, cdp.FrameID(state.output.FrameID), in.URL)
+		navigationAck, err = navigateObservedBrowserFrame(ctx, tracker, cdp.FrameID(state.output.FrameID), in.URL)
 	case "click":
-		err = clickObservedBrowserNode(actionCtx, entry.BackendNodeID, cdp.FrameID(state.output.FrameID), state.output.world)
+		err = clickObservedBrowserNode(ctx, tracker, entry.BackendNodeID, cdp.FrameID(state.output.FrameID), state.output.world)
 	case "type":
-		err = page.BringToFront().Do(actionCtx)
+		_, err = cdp.Call(ctx, tracker, page.BringToFront, cdp.Empty{})
 		if err == nil {
-			err = dom.Focus().WithBackendNodeID(entry.BackendNodeID).Do(actionCtx)
+			_, err = cdp.Call(ctx, tracker, dom.Focus, dom.FocusParams{BackendNodeID: entry.BackendNodeID})
 		}
 		if err == nil {
-			err = observedBrowserNodeFocused(actionCtx, entry.BackendNodeID, state.output.world)
+			err = observedBrowserNodeFocused(ctx, tracker, entry.BackendNodeID, state.output.world)
 		}
 		if err == nil {
-			err = chromedp.KeyEvent(in.Text).Do(actionCtx)
+			err = chromedp.Do(ctx, chromedp.KeyEvent(in.Text))
 		}
 	}
 	if tracker.attempted {
@@ -320,69 +364,116 @@ func (s *mcpSession) actOnBrowserObservation(ctx, actx context.Context, in brows
 	return out
 }
 
-func observedBrowserNodeFocused(ctx context.Context, nodeID cdp.BackendNodeID, world runtime.ExecutionContextID) error {
-	node, err := dom.ResolveNode().WithBackendNodeID(nodeID).WithExecutionContextID(world).Do(ctx)
+func observedBrowserNodeFocused(ctx context.Context, sess cdp.Session, nodeID cdp.BackendNodeID, world runtime.ExecutionContextID) error {
+	nodeRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+		BackendNodeID:      nodeID,
+		ExecutionContextID: world,
+	})
 	if err != nil {
 		return err
 	}
-	defer runtime.ReleaseObject(node.ObjectID).Do(ctx)
-	result, exception, err := runtime.CallFunctionOn(`function() { if (!this.isConnected) return false; for (let n = this; ; ) { const root = n.getRootNode(); if (root.activeElement !== n) return false; if (!root.host) return true; n = root.host; } }`).
-		WithObjectID(node.ObjectID).WithReturnByValue(true).Do(ctx)
+	defer func() {
+		_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: nodeRes.Object.ObjectID})
+	}()
+	callRes, err := cdp.Call(ctx, sess, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+		FunctionDeclaration: `function() { if (!this.isConnected) return false; for (let n = this; ; ) { const root = n.getRootNode(); if (root.activeElement !== n) return false; if (!root.host) return true; n = root.host; } }`,
+		ObjectID:            nodeRes.Object.ObjectID,
+		ReturnByValue:       new(true),
+	})
 	if err != nil {
 		return err
 	}
-	if exception != nil || result == nil || string(result.Value) != "true" {
+	if callRes.ExceptionDetails != nil || callRes.Result == nil || string(callRes.Result.Value) != "true" {
 		return fmt.Errorf("focus moved away from the observation node")
 	}
 	return nil
 }
 
-func clickObservedBrowserNode(ctx context.Context, nodeID cdp.BackendNodeID, frameID cdp.FrameID, world runtime.ExecutionContextID) error {
-	if err := page.BringToFront().Do(ctx); err != nil {
+func clickObservedBrowserNode(ctx context.Context, sess cdp.Session, nodeID cdp.BackendNodeID, frameID cdp.FrameID, world runtime.ExecutionContextID) error {
+	if _, err := cdp.Call(ctx, sess, page.BringToFront, cdp.Empty{}); err != nil {
 		return err
 	}
-	if err := dom.ScrollIntoViewIfNeeded().WithBackendNodeID(nodeID).Do(ctx); err != nil {
+	if _, err := cdp.Call(ctx, sess, dom.ScrollIntoViewIfNeeded, dom.ScrollIntoViewIfNeededParams{BackendNodeID: nodeID}); err != nil {
 		return fmt.Errorf("scroll into view: %w", err)
 	}
-	quads, err := dom.GetContentQuads().WithBackendNodeID(nodeID).Do(ctx)
+	quadRes, err := cdp.Call(ctx, sess, dom.GetContentQuads, dom.GetContentQuadsParams{BackendNodeID: nodeID})
 	if err != nil {
 		return err
 	}
+	quads := quadRes.Quads
 	if len(quads) == 0 || len(quads[0]) != 8 {
 		return fmt.Errorf("observation node has no clickable quad")
 	}
 	q := quads[0]
 	x, y := (q[0]+q[2]+q[4]+q[6])/4, (q[1]+q[3]+q[5]+q[7])/4
-	hit, frame, _, err := dom.GetNodeForLocation(int64(x), int64(y)).Do(ctx)
+	locRes, err := cdp.Call(ctx, sess, dom.GetNodeForLocation, dom.GetNodeForLocationParams{X: int64(x), Y: int64(y)})
 	if err != nil {
 		return err
 	}
+	hit, frame := locRes.BackendNodeID, locRes.FrameID
 	if frame != frameID {
 		return fmt.Errorf("click point belongs to another frame")
 	}
 	if hit != nodeID {
-		node, err := dom.ResolveNode().WithBackendNodeID(nodeID).WithExecutionContextID(world).Do(ctx)
+		nodeRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+			BackendNodeID:      nodeID,
+			ExecutionContextID: world,
+		})
 		if err != nil {
 			return err
 		}
-		defer runtime.ReleaseObject(node.ObjectID).Do(ctx)
-		other, err := dom.ResolveNode().WithBackendNodeID(hit).WithExecutionContextID(world).Do(ctx)
+		defer func() {
+			_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: nodeRes.Object.ObjectID})
+		}()
+		otherRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+			BackendNodeID:      hit,
+			ExecutionContextID: world,
+		})
 		if err != nil {
 			return err
 		}
-		defer runtime.ReleaseObject(other.ObjectID).Do(ctx)
+		defer func() {
+			_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: otherRes.Object.ObjectID})
+		}()
 		// Follow the composed ancestry so a label inside a shadow tree can
 		// still belong to the observed control, but an overlay cannot.
-		result, exception, err := runtime.CallFunctionOn(`function(hit) { for (let n = hit; n; n = n.parentNode || (n.getRootNode && n.getRootNode().host)) { if (n === this) return this.isConnected; } return false; }`).
-			WithObjectID(node.ObjectID).WithArguments([]*runtime.CallArgument{{ObjectID: other.ObjectID}}).WithReturnByValue(true).Do(ctx)
+		callRes, err := cdp.Call(ctx, sess, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+			FunctionDeclaration: `function(hit) { for (let n = hit; n; n = n.parentNode || (n.getRootNode && n.getRootNode().host)) { if (n === this) return this.isConnected; } return false; }`,
+			ObjectID:            nodeRes.Object.ObjectID,
+			Arguments:           []*runtime.CallArgument{{ObjectID: otherRes.Object.ObjectID}},
+			ReturnByValue:       new(true),
+		})
 		if err != nil {
 			return err
 		}
-		if exception != nil || result == nil || string(result.Value) != "true" {
+		if callRes.ExceptionDetails != nil || callRes.Result == nil || string(callRes.Result.Value) != "true" {
 			return fmt.Errorf("observation node is covered at its click point")
 		}
 	}
-	return clickAt(ctx, viewportPoint{X: x, Y: y})
+	if _, err := cdp.Call(ctx, sess, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type: chromedp.MouseMoved,
+		X:    x,
+		Y:    y,
+	}); err != nil {
+		return err
+	}
+	if _, err := cdp.Call(ctx, sess, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MousePressed,
+		X:          x,
+		Y:          y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	}); err != nil {
+		return err
+	}
+	_, err = cdp.Call(ctx, sess, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MouseReleased,
+		X:          x,
+		Y:          y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	})
+	return err
 }
 
 func (s *mcpSession) validateBrowserAction(ctx, actx context.Context, state *browserObservation, in browserActInput) (refEntry, error) {
@@ -437,22 +528,40 @@ func (s *mcpSession) validateBrowserAction(ctx, actx context.Context, state *bro
 }
 
 func browserNodeConnected(ctx context.Context, nodeID, documentID cdp.BackendNodeID, world runtime.ExecutionContextID) error {
-	node, err := dom.ResolveNode().WithBackendNodeID(nodeID).WithExecutionContextID(world).Do(ctx)
+	sess, err := observationSession(ctx)
+	if err != nil {
+		return err
+	}
+	nodeRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+		BackendNodeID:      nodeID,
+		ExecutionContextID: world,
+	})
 	if err != nil {
 		return fmt.Errorf("stale observation node: %w", err)
 	}
-	defer runtime.ReleaseObject(node.ObjectID).Do(ctx)
-	doc, err := dom.ResolveNode().WithBackendNodeID(documentID).WithExecutionContextID(world).Do(ctx)
+	defer func() {
+		_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: nodeRes.Object.ObjectID})
+	}()
+	docRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+		BackendNodeID:      documentID,
+		ExecutionContextID: world,
+	})
 	if err != nil {
 		return err
 	}
-	defer runtime.ReleaseObject(doc.ObjectID).Do(ctx)
-	result, exception, err := runtime.CallFunctionOn(`function(doc) { return this.isConnected && this.ownerDocument === doc; }`).
-		WithObjectID(node.ObjectID).WithArguments([]*runtime.CallArgument{{ObjectID: doc.ObjectID}}).WithReturnByValue(true).Do(ctx)
+	defer func() {
+		_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: docRes.Object.ObjectID})
+	}()
+	callRes, err := cdp.Call(ctx, sess, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+		FunctionDeclaration: `function(doc) { return this.isConnected && this.ownerDocument === doc; }`,
+		ObjectID:            nodeRes.Object.ObjectID,
+		Arguments:           []*runtime.CallArgument{{ObjectID: docRes.Object.ObjectID}},
+		ReturnByValue:       new(true),
+	})
 	if err != nil {
 		return err
 	}
-	if exception != nil || result == nil || string(result.Value) != "true" {
+	if callRes.ExceptionDetails != nil || callRes.Result == nil || string(callRes.Result.Value) != "true" {
 		return fmt.Errorf("observation node is detached or belongs to another document")
 	}
 	return nil
@@ -461,48 +570,61 @@ func browserNodeConnected(ctx context.Context, nodeID, documentID cdp.BackendNod
 // browserActionExecutor records the boundary at which an action-related side
 // effect is attempted. An error after this boundary cannot imply no dispatch.
 type browserActionExecutor struct {
-	base      cdp.Executor
+	cdp.Session
 	attempted bool
 }
 
-func (e *browserActionExecutor) Execute(ctx context.Context, method string, params, result any) error {
+func (e *browserActionExecutor) Call(ctx context.Context, method string, params, result any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if strings.HasPrefix(method, "Input.") || method == "DOM.scrollIntoViewIfNeeded" || method == "DOM.focus" || method == "Page.bringToFront" || method == "Page.navigate" {
 		e.attempted = true
 	}
-	return e.base.Execute(ctx, method, params, result)
+	return e.Session.Call(ctx, method, params, result)
 }
 
 func browserTextMatches(ctx context.Context, expect *expectClause, documentID cdp.BackendNodeID, world runtime.ExecutionContextID) (bool, error) {
+	sess, err := observationSession(ctx)
+	if err != nil {
+		return false, err
+	}
 	selector, _ := json.Marshal(expect.Selector)
 	want, _ := json.Marshal(expect.Text)
-	doc, err := dom.ResolveNode().WithBackendNodeID(documentID).WithExecutionContextID(world).Do(ctx)
+	docRes, err := cdp.Call(ctx, sess, dom.ResolveNode, dom.ResolveNodeParams{
+		BackendNodeID:      documentID,
+		ExecutionContextID: world,
+	})
 	if err != nil {
 		return false, err
 	}
-	defer runtime.ReleaseObject(doc.ObjectID).Do(ctx)
+	defer func() {
+		_, _ = cdp.Call(ctx, sess, runtime.ReleaseObject, runtime.ReleaseObjectParams{ObjectID: docRes.Object.ObjectID})
+	}()
 	expr := fmt.Sprintf(`function() { if (this !== document) throw new Error('stale document'); const nodes = this.querySelectorAll(%s); return nodes.length === 1 && nodes[0].textContent === %s; }`, selector, want)
-	result, exception, err := runtime.CallFunctionOn(expr).WithObjectID(doc.ObjectID).WithReturnByValue(true).Do(ctx)
+	callRes, err := cdp.Call(ctx, sess, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+		FunctionDeclaration: expr,
+		ObjectID:            docRes.Object.ObjectID,
+		ReturnByValue:       new(true),
+	})
 	if err != nil {
 		return false, err
 	}
-	if exception != nil {
-		return false, fmt.Errorf("text comparison: %s", exception.Text)
+	if callRes.ExceptionDetails != nil {
+		return false, fmt.Errorf("text comparison: %s", callRes.ExceptionDetails.Text)
 	}
-	if result == nil || result.Type != runtime.TypeBoolean {
+	if callRes.Result == nil || callRes.Result.Type != runtime.RemoteObjectTypeBoolean {
 		return false, fmt.Errorf("text comparison returned no boolean")
 	}
-	return string(result.Value) == "true", nil
+	return string(callRes.Result.Value) == "true", nil
 }
 
 // navigateObservedBrowserFrame returns whether navigation was acknowledged,
 // independently of the bounded wait for that loader's DOMContentLoaded event.
 // The listener records events before dispatch, including events preceding the
 // command response. Its callback never blocks the protocol reader.
-func navigateObservedBrowserFrame(ctx context.Context, frame cdp.FrameID, url string) (bool, error) {
-	if err := page.SetLifecycleEventsEnabled(true).Do(ctx); err != nil {
+func navigateObservedBrowserFrame(ctx context.Context, sess cdp.Session, frame cdp.FrameID, url string) (bool, error) {
+	if _, err := cdp.Call(ctx, sess, page.SetLifecycleEventsEnabled, page.SetLifecycleEventsEnabledParams{Enabled: true}); err != nil {
 		return false, err
 	}
 	listenCtx, cancel := context.WithCancel(ctx)
@@ -510,7 +632,7 @@ func navigateObservedBrowserFrame(ctx context.Context, frame cdp.FrameID, url st
 	var mu sync.Mutex
 	ready := make(map[cdp.LoaderID]bool)
 	wake := make(chan struct{}, 1)
-	chromedp.ListenTarget(listenCtx, func(event any) {
+	_ = chromedp.Listen(listenCtx, func(event any) {
 		e, ok := event.(*page.EventLifecycleEvent)
 		if !ok || e.FrameID != frame || e.Name != "DOMContentLoaded" {
 			return
@@ -523,19 +645,23 @@ func navigateObservedBrowserFrame(ctx context.Context, frame cdp.FrameID, url st
 		default:
 		}
 	})
-	actual, loader, errorText, download, err := page.Navigate(url).WithFrameID(frame).Do(ctx)
+	navRes, err := cdp.Call(ctx, sess, page.Navigate, page.NavigateParams{
+		URL:     url,
+		FrameID: frame,
+	})
 	if err != nil {
 		return false, err
 	}
-	if errorText != "" {
-		return false, fmt.Errorf("navigation: %s", errorText)
+	if navRes.ErrorText != "" {
+		return false, fmt.Errorf("navigation: %s", navRes.ErrorText)
 	}
-	if actual != frame {
+	if navRes.FrameID != frame {
 		return false, fmt.Errorf("navigation acknowledged another frame")
 	}
-	if download {
+	if navRes.IsDownload {
 		return true, fmt.Errorf("navigation started a download; no new document")
 	}
+	loader := navRes.LoaderID
 	if loader == "" {
 		return true, nil
 	}

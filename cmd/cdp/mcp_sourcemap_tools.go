@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/sourcemap"
 )
 
@@ -77,7 +77,7 @@ func activateSourcemap(s *mcpSession, bundleURL, mapURL string) string {
 	actx := s.activeCtx()
 	if actx == nil {
 		messages = append(messages, "reload skipped: no active browser context")
-	} else if err := chromedp.Run(actx, chromedp.Reload()); err != nil {
+	} else if err := chromedp.Do(actx, chromedp.Reload()); err != nil {
 		messages = append(messages, fmt.Sprintf("reload failed: %v", err))
 	} else {
 		messages = append(messages, "page reloaded — DevTools Sources panel should show inferred original files")

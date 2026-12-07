@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -39,7 +39,7 @@ window.reveal = () => {
  document.body.append(b);
 };
 </script><body></body>`
-	if err := chromedp.Run(ctx, chromedp.Navigate("data:text/html,"+url.PathEscape(fixture))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate("data:text/html,"+url.PathEscape(fixture))); err != nil {
 		t.Fatal(err)
 	}
 	return ctx
@@ -180,19 +180,18 @@ func TestActionDiffRequestCancellation(t *testing.T) {
 	waitActionDiff(t, queried, "pending selector query")
 	cancel()
 	waitActionDiff(t, finished, "server handler exit")
-	if err := chromedp.Run(ctx, chromedp.Evaluate("window.reveal()", nil)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void]("window.reveal()")); err != nil {
 		t.Fatal(err)
 	}
-	var clicked bool
-	err := chromedp.Run(ctx, chromedp.Poll("window.clicks > 0", &clicked, chromedp.WithPollingTimeout(time.Second)))
+	clicked, err := chromedp.Run(ctx, chromedp.Poll[bool]("window.clicks > 0", chromedp.WithPollingTimeout(time.Second)))
 	if !errors.Is(err, chromedp.ErrPollingTimeout) {
 		t.Fatalf("click after cancellation: clicked=%v, error=%v; want polling timeout", clicked, err)
 	}
-	if err := chromedp.Run(ctx, chromedp.Click("#late", chromedp.ByQuery)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#late"))); err != nil {
 		t.Fatal(err)
 	}
-	var count int
-	if err := chromedp.Run(ctx, chromedp.Evaluate("window.clicks", &count)); err != nil {
+	count, err := chromedp.Run(ctx, chromedp.Evaluate[int]("window.clicks"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {
@@ -207,13 +206,12 @@ func TestExecuteActionTimeoutStopsPendingClick(t *testing.T) {
 	if err == nil {
 		t.Fatal("click on absent button succeeded")
 	}
-	if err := chromedp.Run(ctx, chromedp.Evaluate("window.reveal()", nil)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void]("window.reveal()")); err != nil {
 		t.Fatal(err)
 	}
 	// A successful poll is evidence of a late side effect. Only the polling
 	// deadline counts as absence; a dead browser or evaluation error does not.
-	var clicked bool
-	err = chromedp.Run(ctx, chromedp.Poll("window.clicks > 0", &clicked, chromedp.WithPollingTimeout(time.Second)))
+	clicked, err := chromedp.Run(ctx, chromedp.Poll[bool]("window.clicks > 0", chromedp.WithPollingTimeout(time.Second)))
 	if !errors.Is(err, chromedp.ErrPollingTimeout) {
 		t.Fatalf("click after timeout: clicked=%v, error=%v; want polling timeout", clicked, err)
 	}
@@ -221,8 +219,8 @@ func TestExecuteActionTimeoutStopsPendingClick(t *testing.T) {
 	if err := executeActionWithTimeout(ctx, s, "click", actionDiffParams{Selector: "#late"}, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	var count int
-	if err := chromedp.Run(ctx, chromedp.Evaluate("window.clicks", &count)); err != nil {
+	count, err := chromedp.Run(ctx, chromedp.Evaluate[int]("window.clicks"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {

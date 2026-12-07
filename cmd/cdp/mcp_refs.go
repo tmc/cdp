@@ -11,7 +11,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/tmc/cdp/internal/cdpinput"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // refEntry maps a @ref number to a DOM backend node.
@@ -122,7 +122,7 @@ func axPropertyString(props []*accessibility.Property, name accessibility.Proper
 // ensureAccessibility enables the Accessibility domain if not already active.
 // Safe to call multiple times — the CDP side is idempotent.
 func ensureAccessibility(ctx context.Context) {
-	_ = accessibility.Enable().Do(ctx)
+	_, _ = chromedp.Call(ctx, accessibility.Enable, cdp.Empty{})
 }
 
 // buildAXSnapshot fetches the full AX tree, assigns @refs to interactive
@@ -133,7 +133,7 @@ func buildAXSnapshot(ctx context.Context, refs *refRegistry) (string, error) {
 	refs.reset()
 
 	ensureAccessibility(ctx)
-	nodes, err := accessibility.GetFullAXTree().Do(ctx)
+	axRes, err := chromedp.Call(ctx, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
 	if err != nil {
 		// Fallback: JS-based snapshot for environments where the AX domain fails.
 		result, jsErr := buildJSSnapshot(ctx, refs)
@@ -143,7 +143,7 @@ func buildAXSnapshot(ctx context.Context, refs *refRegistry) (string, error) {
 		return result, nil
 	}
 
-	return formatAXSnapshot(nodes, refs), nil
+	return formatAXSnapshot(axRes.Nodes, refs), nil
 }
 
 // formatAXSnapshot formats an AX tree into a private observation registry.
@@ -301,7 +301,7 @@ func resolveRefWithRecovery(ctx context.Context, refs *refRegistry, selector str
 	}
 
 	// Check if the stored node is still valid by attempting to resolve it.
-	_, err := dom.ResolveNode().WithBackendNodeID(entry.BackendNodeID).Do(ctx)
+	_, err := chromedp.Call(ctx, dom.ResolveNode, dom.ResolveNodeParams{BackendNodeID: entry.BackendNodeID})
 	if err == nil {
 		return entry.BackendNodeID, nil
 	}
@@ -325,10 +325,11 @@ func parseCoordSelector(selector string) (viewportPoint, bool, error) {
 // updates the ref entry, and returns the new BackendNodeID.
 func recoverRef(ctx context.Context, refs *refRegistry, ref int, entry refEntry) (cdp.BackendNodeID, error) {
 	ensureAccessibility(ctx)
-	nodes, err := accessibility.GetFullAXTree().Do(ctx)
+	axRes, err := chromedp.Call(ctx, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
 	if err != nil {
 		return 0, fmt.Errorf("recovery ax tree: %w", err)
 	}
+	nodes := axRes.Nodes
 
 	// Look for exact role+name match.
 	for _, n := range nodes {
@@ -356,15 +357,16 @@ func recoverRef(ctx context.Context, refs *refRegistry, ref int, entry refEntry)
 // clickByBackendNodeID scrolls to the element, gets its center, and clicks it.
 func clickByBackendNodeID(ctx context.Context, backendID cdp.BackendNodeID) error {
 	// Scroll into view first.
-	if err := dom.ScrollIntoViewIfNeeded().WithBackendNodeID(backendID).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, dom.ScrollIntoViewIfNeeded, dom.ScrollIntoViewIfNeededParams{BackendNodeID: backendID}); err != nil {
 		return fmt.Errorf("scroll into view: %w", err)
 	}
 
 	// Get content quads to find clickable center.
-	quads, err := dom.GetContentQuads().WithBackendNodeID(backendID).Do(ctx)
+	quadRes, err := chromedp.Call(ctx, dom.GetContentQuads, dom.GetContentQuadsParams{BackendNodeID: backendID})
 	if err != nil {
 		return fmt.Errorf("get content quads: %w", err)
 	}
+	quads := quadRes.Quads
 	if len(quads) == 0 {
 		return fmt.Errorf("element has no visible quads")
 	}
@@ -383,11 +385,11 @@ func clickAt(ctx context.Context, p viewportPoint) error {
 
 // typeByBackendNodeID focuses the element and types text via key events.
 func typeByBackendNodeID(ctx context.Context, backendID cdp.BackendNodeID, text string) error {
-	if err := dom.Focus().WithBackendNodeID(backendID).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, dom.Focus, dom.FocusParams{BackendNodeID: backendID}); err != nil {
 		return fmt.Errorf("focus: %w", err)
 	}
 	// Use chromedp.KeyEvent for reliable text input.
-	if err := chromedp.Run(ctx, chromedp.KeyEvent(text)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.KeyEvent(text)); err != nil {
 		return fmt.Errorf("key event: %w", err)
 	}
 	return nil
@@ -440,8 +442,8 @@ func buildJSSnapshot(ctx context.Context, refs *refRegistry) (string, error) {
 		return walk(document.body, 0);
 	})()`
 
-	var result string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(script, &result)); err != nil {
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+	if err != nil {
 		return "", fmt.Errorf("js snapshot: %w", err)
 	}
 

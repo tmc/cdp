@@ -9,7 +9,7 @@ import (
 
 	"github.com/chromedp/cdproto/accessibility"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- DOM snapshot / diff tools ---
@@ -74,14 +74,11 @@ func (ds *domSnapshotStore) list() []string {
 
 // captureAXTree fetches the accessibility tree and builds a simplified domNode tree.
 func captureAXTree(ctx context.Context) (*domNode, error) {
-	var nodes []*accessibility.Node
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		nodes, err = accessibility.GetFullAXTree().Do(ctx)
-		return err
-	})); err != nil {
+	axRes, err := chromedp.Call(ctx, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
+	if err != nil {
 		return nil, fmt.Errorf("get ax tree: %w", err)
 	}
+	nodes := axRes.Nodes
 
 	byID := make(map[accessibility.NodeID]*accessibility.Node, len(nodes))
 	children := make(map[accessibility.NodeID][]accessibility.NodeID, len(nodes))

@@ -12,7 +12,7 @@ import (
 
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/htmltomd"
 )
 
@@ -125,7 +125,7 @@ func (r *CommandRegistry) registerNavigationCommands() {
 			if len(args) < 1 {
 				return errors.New("URL required")
 			}
-			return chromedp.Run(ctx, chromedp.Navigate(args[0]))
+			return chromedp.Do(ctx, chromedp.Navigate(args[0]))
 		},
 	})
 
@@ -137,7 +137,7 @@ func (r *CommandRegistry) registerNavigationCommands() {
 		Examples:    []string{"reload", "reload hard", "refresh"},
 		Aliases:     []string{"refresh", "r"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.Reload())
+			return chromedp.Do(ctx, chromedp.Reload())
 		},
 	})
 
@@ -149,7 +149,7 @@ func (r *CommandRegistry) registerNavigationCommands() {
 		Examples:    []string{"back", "b"},
 		Aliases:     []string{"b"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.NavigateBack())
+			return chromedp.Do(ctx, chromedp.NavigateBack())
 		},
 	})
 
@@ -161,7 +161,7 @@ func (r *CommandRegistry) registerNavigationCommands() {
 		Examples:    []string{"forward", "f"},
 		Aliases:     []string{"f", "fwd"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.NavigateForward())
+			return chromedp.Do(ctx, chromedp.NavigateForward())
 		},
 	})
 
@@ -173,7 +173,7 @@ func (r *CommandRegistry) registerNavigationCommands() {
 		Examples:    []string{"stop"},
 		Aliases:     []string{"s"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.Stop())
+			return chromedp.Do(ctx, chromedp.Stop())
 		},
 	})
 }
@@ -191,7 +191,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 1 {
 				return errors.New("selector required")
 			}
-			return chromedp.Run(ctx, chromedp.Click(args[0]))
+			return chromedp.Do(ctx, chromedp.Click(args[0]))
 		},
 	})
 
@@ -207,7 +207,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 				return errors.New("selector and text required")
 			}
 			text := strings.Join(args[1:], " ")
-			return chromedp.Run(ctx, chromedp.SendKeys(args[0], text))
+			return chromedp.Do(ctx, chromedp.SendKeys(args[0], text))
 		},
 	})
 
@@ -222,7 +222,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 1 {
 				return errors.New("selector required")
 			}
-			return chromedp.Run(ctx, chromedp.Clear(args[0]))
+			return chromedp.Do(ctx, chromedp.Clear(args[0]))
 		},
 	})
 
@@ -236,7 +236,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 1 {
 				return errors.New("selector required")
 			}
-			return chromedp.Run(ctx, chromedp.Focus(args[0]))
+			return chromedp.Do(ctx, chromedp.Focus(args[0]))
 		},
 	})
 
@@ -250,7 +250,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 1 {
 				return errors.New("selector required")
 			}
-			return chromedp.Run(ctx, chromedp.Submit(args[0]))
+			return chromedp.Do(ctx, chromedp.Submit(args[0]))
 		},
 	})
 
@@ -264,8 +264,8 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 1 {
 				return errors.New("selector required")
 			}
-			var text string
-			if err := chromedp.Run(ctx, chromedp.Text(args[0], &text)); err != nil {
+			text, err := chromedp.Run(ctx, chromedp.Text(args[0]))
+			if err != nil {
 				return err
 			}
 			fmt.Println(text)
@@ -280,12 +280,12 @@ func (r *CommandRegistry) registerDOMCommands() {
 		Usage:       "html [selector]",
 		Examples:    []string{"html", "html #content", "html body"},
 		Handler: func(ctx context.Context, args []string) error {
-			var html string
 			selector := "html"
 			if len(args) > 0 {
 				selector = args[0]
 			}
-			if err := chromedp.Run(ctx, chromedp.OuterHTML(selector, &html)); err != nil {
+			html, err := chromedp.Run(ctx, chromedp.OuterHTML(selector))
+			if err != nil {
 				return err
 			}
 			fmt.Println(html)
@@ -303,15 +303,14 @@ func (r *CommandRegistry) registerDOMCommands() {
 			if len(args) < 2 {
 				return errors.New("selector and attribute name required")
 			}
-			var value string
-			var ok bool
-			if err := chromedp.Run(ctx, chromedp.AttributeValue(args[0], args[1], &value, &ok)); err != nil {
+			attr, err := chromedp.Run(ctx, chromedp.AttributeValue(args[0], args[1]))
+			if err != nil {
 				return err
 			}
-			if !ok {
+			if !attr.Exists {
 				fmt.Printf("Attribute %s not found\n", args[1])
 			} else {
-				fmt.Println(value)
+				fmt.Println(attr.Value)
 			}
 			return nil
 		},
@@ -328,7 +327,7 @@ func (r *CommandRegistry) registerDOMCommands() {
 				return errors.New("selector, attribute name and value required")
 			}
 			value := strings.Join(args[2:], " ")
-			return chromedp.Run(ctx, chromedp.SetAttributeValue(args[0], args[1], value))
+			return chromedp.Do(ctx, chromedp.SetAttributeValue(args[0], args[1], value))
 		},
 	})
 }
@@ -342,15 +341,11 @@ func (r *CommandRegistry) registerNetworkCommands() {
 		Usage:       "cookies",
 		Examples:    []string{"cookies"},
 		Handler: func(ctx context.Context, args []string) error {
-			var cookies []*network.Cookie
-			if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-				var err error
-				cookies, err = network.GetCookies().Do(ctx)
-				return err
-			})); err != nil {
+			cookieRes, err := chromedp.Call(ctx, network.GetCookies, network.GetCookiesParams{})
+			if err != nil {
 				return err
 			}
-			data, _ := json.MarshalIndent(cookies, "", "  ")
+			data, _ := json.MarshalIndent(cookieRes.Cookies, "", "  ")
 			fmt.Println(string(data))
 			return nil
 		},
@@ -371,7 +366,7 @@ func (r *CommandRegistry) registerNetworkCommands() {
 			if len(args) > 2 {
 				js = fmt.Sprintf(`document.cookie = "%s=%s; domain=%s"`, args[0], args[1], args[2])
 			}
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -388,7 +383,7 @@ func (r *CommandRegistry) registerNetworkCommands() {
 			}
 			// Delete cookie by setting it to expire in the past
 			js := fmt.Sprintf(`document.cookie = "%s=; expires=Thu, 01 Jan 1970 00:00:01 GMT"`, args[0])
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -399,14 +394,12 @@ func (r *CommandRegistry) registerNetworkCommands() {
 		Usage:       "clearcookies",
 		Examples:    []string{"clearcookies"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-				expr := `
-					document.cookie.split(";").forEach(function(c) {
-						document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
-					});
-				`
-				return chromedp.Evaluate(expr, nil).Do(ctx)
-			}))
+			expr := `
+				document.cookie.split(";").forEach(function(c) {
+					document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+				});
+			`
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](expr))
 		},
 	})
 
@@ -432,7 +425,7 @@ func (r *CommandRegistry) registerDebugCommands() {
 		Usage:       "pause",
 		Examples:    []string{"pause"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.Evaluate("debugger", nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void]("debugger"))
 		},
 	})
 
@@ -443,10 +436,9 @@ func (r *CommandRegistry) registerDebugCommands() {
 		Usage:       "sources",
 		Examples:    []string{"sources"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				Array.from(document.querySelectorAll('script[src]')).map(s => s.src)
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -467,10 +459,9 @@ func (r *CommandRegistry) registerPerformanceCommands() {
 		Examples:    []string{"metrics", "perf"},
 		Aliases:     []string{"perf"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				JSON.stringify(performance.timing, null, 2)
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -487,10 +478,9 @@ func (r *CommandRegistry) registerPerformanceCommands() {
 		Examples:    []string{"memory", "mem"},
 		Aliases:     []string{"mem"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				performance.memory ? JSON.stringify(performance.memory, null, 2) : "Memory API not available"
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -509,7 +499,7 @@ func (r *CommandRegistry) registerEmulationCommands() {
 		Usage:       "mobile [device]",
 		Examples:    []string{"mobile", "mobile iphone", "mobile pixel"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx,
+			return chromedp.Do(ctx,
 				chromedp.EmulateViewport(375, 812, chromedp.EmulateScale(3), chromedp.EmulateMobile),
 			)
 		},
@@ -522,7 +512,7 @@ func (r *CommandRegistry) registerEmulationCommands() {
 		Usage:       "desktop",
 		Examples:    []string{"desktop"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx,
+			return chromedp.Do(ctx,
 				chromedp.EmulateViewport(1920, 1080),
 			)
 		},
@@ -546,7 +536,7 @@ func (r *CommandRegistry) registerEmulationCommands() {
 			if _, err := fmt.Sscanf(args[1], "%d", &height); err != nil {
 				return fmt.Errorf("invalid height: %w", err)
 			}
-			return chromedp.Run(ctx, chromedp.EmulateViewport(int64(width), int64(height)))
+			return chromedp.Do(ctx, chromedp.EmulateViewport(int64(width), int64(height)))
 		},
 	})
 
@@ -558,12 +548,12 @@ func (r *CommandRegistry) registerEmulationCommands() {
 		Examples:    []string{"offline"},
 		Handler: func(ctx context.Context, args []string) error {
 			// Use JavaScript to simulate offline
-			return chromedp.Run(ctx, chromedp.Evaluate(`
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`
 				Object.defineProperty(navigator, 'onLine', {
 					get: function() { return false; }
 				});
 				window.dispatchEvent(new Event('offline'));
-			`, nil))
+			`))
 		},
 	})
 
@@ -575,12 +565,12 @@ func (r *CommandRegistry) registerEmulationCommands() {
 		Examples:    []string{"online"},
 		Handler: func(ctx context.Context, args []string) error {
 			// Use JavaScript to simulate online
-			return chromedp.Run(ctx, chromedp.Evaluate(`
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`
 				Object.defineProperty(navigator, 'onLine', {
 					get: function() { return true; }
 				});
 				window.dispatchEvent(new Event('online'));
-			`, nil))
+			`))
 		},
 	})
 }
@@ -595,10 +585,9 @@ func (r *CommandRegistry) registerStorageCommands() {
 		Examples:    []string{"localStorage", "ls"},
 		Aliases:     []string{"ls"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				JSON.stringify(Object.entries(localStorage), null, 2)
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -619,7 +608,7 @@ func (r *CommandRegistry) registerStorageCommands() {
 			}
 			value := strings.Join(args[1:], " ")
 			js := fmt.Sprintf(`localStorage.setItem(%q, %q)`, args[0], value)
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -633,9 +622,9 @@ func (r *CommandRegistry) registerStorageCommands() {
 			if len(args) < 1 {
 				return errors.New("key required")
 			}
-			var result interface{}
 			js := fmt.Sprintf(`localStorage.getItem(%q)`, args[0])
-			if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](js))
+			if err != nil {
 				return err
 			}
 			fmt.Println(result)
@@ -650,7 +639,7 @@ func (r *CommandRegistry) registerStorageCommands() {
 		Usage:       "clearLocal",
 		Examples:    []string{"clearLocal"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.Evaluate(`localStorage.clear()`, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`localStorage.clear()`))
 		},
 	})
 
@@ -662,10 +651,9 @@ func (r *CommandRegistry) registerStorageCommands() {
 		Examples:    []string{"sessionStorage", "ss"},
 		Aliases:     []string{"ss"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				JSON.stringify(Object.entries(sessionStorage), null, 2)
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -684,11 +672,10 @@ func (r *CommandRegistry) registerSecurityCommands() {
 		Usage:       "csp",
 		Examples:    []string{"csp"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`
 				Array.from(document.querySelectorAll('meta[http-equiv="Content-Security-Policy"]'))
 					.map(m => m.content).join('\n') || 'No CSP meta tags found'
-			`, &result))
+			`))
 			if err != nil {
 				return err
 			}
@@ -704,8 +691,7 @@ func (r *CommandRegistry) registerSecurityCommands() {
 		Usage:       "origin",
 		Examples:    []string{"origin"},
 		Handler: func(ctx context.Context, args []string) error {
-			var result interface{}
-			err := chromedp.Run(ctx, chromedp.Evaluate(`window.location.origin`, &result))
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](`window.location.origin`))
 			if err != nil {
 				return err
 			}
@@ -724,8 +710,8 @@ func (r *CommandRegistry) registerPageCommands() {
 		Usage:       "title",
 		Examples:    []string{"title"},
 		Handler: func(ctx context.Context, args []string) error {
-			var title string
-			if err := chromedp.Run(ctx, chromedp.Title(&title)); err != nil {
+			title, err := chromedp.Run(ctx, chromedp.Title())
+			if err != nil {
 				return err
 			}
 			fmt.Println(title)
@@ -740,8 +726,8 @@ func (r *CommandRegistry) registerPageCommands() {
 		Usage:       "url",
 		Examples:    []string{"url"},
 		Handler: func(ctx context.Context, args []string) error {
-			var url string
-			if err := chromedp.Run(ctx, chromedp.Location(&url)); err != nil {
+			url, err := chromedp.Run(ctx, chromedp.Location())
+			if err != nil {
 				return err
 			}
 			fmt.Println(url)
@@ -757,8 +743,8 @@ func (r *CommandRegistry) registerPageCommands() {
 		Examples:    []string{"screenshot", "screenshot page.png"},
 		Aliases:     []string{"snap", "capture"},
 		Handler: func(ctx context.Context, args []string) error {
-			var buf []byte
-			if err := chromedp.Run(ctx, chromedp.CaptureScreenshot(&buf)); err != nil {
+			buf, err := chromedp.Run(ctx, chromedp.CaptureScreenshot())
+			if err != nil {
 				return err
 			}
 
@@ -783,14 +769,11 @@ func (r *CommandRegistry) registerPageCommands() {
 		Usage:       "pdf [filename]",
 		Examples:    []string{"pdf", "pdf page.pdf"},
 		Handler: func(ctx context.Context, args []string) error {
-			var buf []byte
-			if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-				var err error
-				buf, _, err = page.PrintToPDF().Do(ctx)
-				return err
-			})); err != nil {
+			res, err := chromedp.Call(ctx, page.PrintToPDF, page.PrintToPDFParams{})
+			if err != nil {
 				return err
 			}
+			buf := res.Data
 
 			filename := fmt.Sprintf("page-%d.pdf", time.Now().Unix())
 			if len(args) > 0 {
@@ -813,8 +796,8 @@ func (r *CommandRegistry) registerPageCommands() {
 		Usage:       "source",
 		Examples:    []string{"source"},
 		Handler: func(ctx context.Context, args []string) error {
-			var source string
-			if err := chromedp.Run(ctx, chromedp.OuterHTML("html", &source)); err != nil {
+			source, err := chromedp.Run(ctx, chromedp.OuterHTML("html"))
+			if err != nil {
 				return err
 			}
 			fmt.Println(source)
@@ -834,8 +817,8 @@ func (r *CommandRegistry) registerPageCommands() {
 			if len(args) > 0 {
 				selector = strings.Join(args, " ")
 			}
-			var html string
-			if err := chromedp.Run(ctx, chromedp.OuterHTML(selector, &html)); err != nil {
+			html, err := chromedp.Run(ctx, chromedp.OuterHTML(selector))
+			if err != nil {
 				return fmt.Errorf("getting HTML: %w", err)
 			}
 			markdown, err := htmltomd.Convert(html)
@@ -862,7 +845,7 @@ func (r *CommandRegistry) registerConsoleCommands() {
 			}
 			msg := strings.Join(args, " ")
 			js := fmt.Sprintf(`console.log(%q)`, msg)
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -878,7 +861,7 @@ func (r *CommandRegistry) registerConsoleCommands() {
 			}
 			msg := strings.Join(args, " ")
 			js := fmt.Sprintf(`console.error(%q)`, msg)
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -894,7 +877,7 @@ func (r *CommandRegistry) registerConsoleCommands() {
 			}
 			msg := strings.Join(args, " ")
 			js := fmt.Sprintf(`console.warn(%q)`, msg)
-			return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 		},
 	})
 
@@ -905,7 +888,7 @@ func (r *CommandRegistry) registerConsoleCommands() {
 		Usage:       "clear_console",
 		Examples:    []string{"clear_console"},
 		Handler: func(ctx context.Context, args []string) error {
-			return chromedp.Run(ctx, chromedp.Evaluate(`console.clear()`, nil))
+			return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`console.clear()`))
 		},
 	})
 
@@ -921,8 +904,8 @@ func (r *CommandRegistry) registerConsoleCommands() {
 				return errors.New("expression required")
 			}
 			expr := strings.Join(args, " ")
-			var result interface{}
-			if err := chromedp.Run(ctx, chromedp.Evaluate(expr, &result)); err != nil {
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[any](expr))
+			if err != nil {
 				return err
 			}
 			fmt.Println(result)

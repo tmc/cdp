@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -45,7 +46,7 @@ func TestToolsRunAsBrowserActions(t *testing.T) {
 	t.Cleanup(stop)
 	ctx, stop := chromedp.NewContext(alloc)
 	t.Cleanup(stop)
-	if err := chromedp.Run(ctx, chromedp.Navigate(srv.URL+"/")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(srv.URL+"/")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,8 +65,10 @@ func TestToolsRunAsBrowserActions(t *testing.T) {
 	}
 	eval := func(t *testing.T, expr string) string {
 		t.Helper()
-		var v any
-		if err := runWithTimeout(ctx, 10*time.Second, chromedp.Evaluate(expr, &v)); err != nil {
+		tctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		v, err := chromedp.Run(tctx, chromedp.Evaluate[any](expr))
+		if err != nil {
 			t.Fatalf("evaluate %s: %v", expr, err)
 		}
 		return fmt.Sprint(v)

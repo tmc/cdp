@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/coverage"
 )
 
@@ -263,7 +263,9 @@ func registerCoverageTools(server *mcp.Server, s *mcpSession) {
 			s.coverageCollector.Stop()
 		}
 		c := coverage.New(false)
-		if err := chromedp.Run(s.activeCtx(), chromedp.ActionFunc(c.Start)); err != nil {
+		if err := chromedp.Do(s.activeCtx(), chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+			return c.Start(ctx)
+		})); err != nil {
 			return nil, nil, fmt.Errorf("start_coverage: %w", err)
 		}
 		s.coverageCollector = c

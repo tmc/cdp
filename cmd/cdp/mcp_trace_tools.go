@@ -10,9 +10,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/tracing"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Tracing tools ---
@@ -101,7 +102,7 @@ func registerTraceTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input StartTraceInput) (*mcp.CallToolResult, any, error) {
 		if s.traces == nil {
 			s.traces = newTraceCollector()
-			chromedp.ListenTarget(s.activeCtx(), s.traces.handleEvent)
+			_ = chromedp.Listen(s.activeCtx(), s.traces.handleEvent)
 		}
 		if s.traces.isRunning() {
 			return &mcp.CallToolResult{
@@ -117,11 +118,11 @@ func registerTraceTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return tracing.Start().WithTraceConfig(&tracing.TraceConfig{
+		if _, err := chromedp.Call(actx, tracing.Start, tracing.StartParams{
+			TraceConfig: &tracing.TraceConfig{
 				IncludedCategories: splitCategories(categories),
-			}).Do(ctx)
-		})); err != nil {
+			},
+		}); err != nil {
 			return nil, nil, fmt.Errorf("start_trace: %w", err)
 		}
 
@@ -141,7 +142,7 @@ func registerTraceTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		actx := s.activeCtx()
-		if err := chromedp.Run(actx, tracing.End()); err != nil {
+		if _, err := chromedp.Call(actx, tracing.End, cdp.Empty{}); err != nil {
 			return nil, nil, fmt.Errorf("stop_trace: %w", err)
 		}
 

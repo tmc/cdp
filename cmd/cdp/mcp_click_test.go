@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -213,7 +213,7 @@ func TestRunRawCDPLiveTargetAndBrowser(t *testing.T) {
 	t.Cleanup(cancel)
 
 	page := "data:text/html," + url.PathEscape("<!doctype html><title>raw cdp smoke</title><h1>raw</h1>")
-	if err := chromedp.Run(ctx, chromedp.Navigate(page)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(page)); err != nil {
 		t.Fatalf("navigate: %v", err)
 	}
 

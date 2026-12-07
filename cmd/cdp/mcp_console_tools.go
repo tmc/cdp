@@ -10,7 +10,7 @@ import (
 
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // consoleEntry represents a captured console message.
@@ -61,8 +61,8 @@ func (c *consoleCollector) handleEvent(ev any) {
 			textParts = append(textParts, s)
 		}
 		ts := ""
-		if e.Timestamp != nil {
-			ts = time.Time(*e.Timestamp).Format(time.RFC3339Nano)
+		if e.Timestamp != 0 {
+			ts = time.Unix(0, int64(float64(e.Timestamp)*float64(time.Millisecond))).Format(time.RFC3339Nano)
 		}
 		var stack string
 		if e.StackTrace != nil {
@@ -92,8 +92,8 @@ func (c *consoleCollector) handleEvent(ev any) {
 			}
 		}
 		ts := ""
-		if e.Timestamp != nil {
-			ts = time.Time(*e.Timestamp).Format(time.RFC3339Nano)
+		if e.Timestamp != 0 {
+			ts = time.Unix(0, int64(float64(e.Timestamp)*float64(time.Millisecond))).Format(time.RFC3339Nano)
 		}
 		var stack string
 		if d.StackTrace != nil {
@@ -255,7 +255,7 @@ func registerConsoleTools(server *mcp.Server, s *mcpSession) {
 // enableConsoleCapture starts capturing console messages on the browser context.
 func enableConsoleCapture(browserCtx context.Context) *consoleCollector {
 	cc := newConsoleCollector()
-	chromedp.ListenTarget(browserCtx, cc.handleEvent)
+	_ = chromedp.Listen(browserCtx, cc.handleEvent)
 	// Runtime events are enabled by default in chromedp.
 	return cc
 }

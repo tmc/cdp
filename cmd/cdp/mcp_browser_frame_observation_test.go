@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/page"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 func browserFrameFixture(t *testing.T, ctx context.Context) (*mcpSession, string) {
@@ -25,23 +25,17 @@ func browserFrameFixture(t *testing.T, ctx context.Context) (*mcpSession, string
 		}
 	}))
 	t.Cleanup(server.Close)
-	if err := chromedp.Run(ctx, chromedp.Navigate(server.URL)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(server.URL)); err != nil {
 		t.Fatal(err)
 	}
-	var frame string
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		tree, err := page.GetFrameTree().Do(ctx)
-		if err != nil {
-			return err
-		}
-		if len(tree.ChildFrames) != 1 {
-			return fmt.Errorf("child frames = %d", len(tree.ChildFrames))
-		}
-		frame = string(tree.ChildFrames[0].Frame.ID)
-		return nil
-	})); err != nil {
+	treeRes, err := chromedp.Call(ctx, page.GetFrameTree, cdp.Empty{})
+	if err != nil {
 		t.Fatal(err)
 	}
+	if len(treeRes.FrameTree.ChildFrames) != 1 {
+		t.Fatalf("child frames = %d", len(treeRes.FrameTree.ChildFrames))
+	}
+	frame := string(treeRes.FrameTree.ChildFrames[0].Frame.ID)
 	return &mcpSession{ctx: ctx, refs: newRefRegistry()}, frame
 }
 
@@ -70,8 +64,8 @@ func TestBrowserObservationChildFrame(t *testing.T) {
 	if out.Execution != "completed" {
 		t.Fatalf("child type = %+v", out)
 	}
-	var value string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('iframe').contentDocument.querySelector('input').value`, &value)); err != nil {
+	value, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector('iframe').contentDocument.querySelector('input').value`))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if value != "child only" {
@@ -90,7 +84,7 @@ func TestBrowserObservationStaleFrame(t *testing.T) {
 			client := browserObservationClient(t, s)
 			state := callBrowserTool[browserObserveOutput](t, client, "browser_observe", browserObserveInput{FrameID: frame})
 			ref := observationRef(t, state, "button", "Click")
-			if err := chromedp.Run(ctx, chromedp.Evaluate(mutation, nil)); err != nil {
+			if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](mutation)); err != nil {
 				t.Fatal(err)
 			}
 			out := callBrowserTool[browserActOutput](t, client, "browser_act", browserActInput{StateID: state.StateID, TargetID: state.TargetID, Action: "click", Ref: ref})
@@ -134,8 +128,8 @@ func TestBrowserObservationNavigation(t *testing.T) {
 			if state.FrameID != frame || state.LoaderID == old.LoaderID || state.DocBackendNodeID == old.DocBackendNodeID {
 				t.Fatalf("navigation identity old=%+v new=%+v", old, state)
 			}
-			var parentURL string
-			if err := chromedp.Run(ctx, chromedp.Location(&parentURL)); err != nil {
+			parentURL, err := chromedp.Run(ctx, chromedp.Location())
+			if err != nil {
 				t.Fatal(err)
 			}
 			if parentURL == state.URL {
@@ -150,17 +144,17 @@ func TestBrowserObservationNavigation(t *testing.T) {
 }
 
 type navigationFaultExecutor struct {
-	base      cdp.Executor
+	cdp.Session
 	mode      string
 	navigated bool
 	cancel    context.CancelFunc
 }
 
-func (e *navigationFaultExecutor) Execute(ctx context.Context, method string, params, result any) error {
+func (e *navigationFaultExecutor) Call(ctx context.Context, method string, params, result any) error {
 	if e.navigated && e.mode == "capture" && method == "Page.getFrameTree" {
 		return errors.New("injected navigation capture failure")
 	}
-	err := e.base.Execute(ctx, method, params, result)
+	err := e.Session.Call(ctx, method, params, result)
 	if method == "Page.navigate" && err == nil {
 		e.navigated = true
 		if e.mode == "ack" {
@@ -187,8 +181,12 @@ func TestBrowserObservationNavigationFaults(t *testing.T) {
 			if err := s.withBrowserObservation(t.Context(), 5*time.Second, func(ctx, actx context.Context) error {
 				ctx, cancel := context.WithCancel(ctx)
 				defer cancel()
-				fault := &navigationFaultExecutor{base: cdp.ExecutorFromContext(ctx), mode: mode, cancel: cancel}
-				out = s.actOnBrowserObservation(cdp.WithExecutor(ctx, fault), actx, in)
+				base, err := observationSession(ctx)
+				if err != nil {
+					return err
+				}
+				fault := &navigationFaultExecutor{Session: base, mode: mode, cancel: cancel}
+				out = s.actOnBrowserObservation(withObservationSession(ctx, fault), actx, in)
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -207,8 +205,8 @@ func TestBrowserObservationNavigationFaults(t *testing.T) {
 			if retry.Execution != "not_dispatched" {
 				t.Fatalf("retry after %s = %+v", mode, retry)
 			}
-			var location string
-			if err := chromedp.Run(ctx, chromedp.Location(&location)); err != nil {
+			location, err := chromedp.Run(ctx, chromedp.Location())
+			if err != nil {
 				t.Fatal(err)
 			}
 			if location != in.URL {
@@ -230,7 +228,11 @@ func TestBrowserObservationFrameReload(t *testing.T) {
 		t.Fatalf("selected frame = %s", state.FrameID)
 	}
 	if err := s.withBrowserObservation(t.Context(), 5*time.Second, func(ctx, actx context.Context) error {
-		ack, err := navigateObservedBrowserFrame(ctx, cdp.FrameID(frame), state.URL)
+		sess, err := observationSession(ctx)
+		if err != nil {
+			return err
+		}
+		ack, err := navigateObservedBrowserFrame(ctx, sess, cdp.FrameID(frame), state.URL)
 		if err == nil && !ack {
 			return errors.New("reload not acknowledged")
 		}

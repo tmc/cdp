@@ -8,10 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/webmcp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // webMCPCollector tracks tools registered by web pages via navigator.modelContext.
@@ -123,9 +124,7 @@ func enableWebMCP(ctx context.Context) (*webMCPCollector, error) {
 	type cdpResult struct{ err error }
 	ch := make(chan cdpResult, 1)
 	go func() {
-		err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return webmcp.Enable().Do(ctx)
-		}))
+		_, err := chromedp.Call(ctx, webmcp.Enable, cdp.Empty{})
 		ch <- cdpResult{err}
 	}()
 
@@ -138,7 +137,7 @@ func enableWebMCP(ctx context.Context) (*webMCPCollector, error) {
 	}
 
 	if cdpErr == nil {
-		chromedp.ListenTarget(ctx, collector.handleEvent)
+		_ = chromedp.Listen(ctx, collector.handleEvent)
 		return collector, nil
 	}
 
@@ -151,30 +150,29 @@ func enableWebMCP(ctx context.Context) (*webMCPCollector, error) {
 	jsCh := make(chan jsProbe, 1)
 	go func() {
 		var p jsProbe
-		// Run an ActionFunc to get the executor context, then call
-		// runtime.Evaluate directly. The executor is released while the
-		// timed-out Enable waits for its reply, so this does not queue behind it.
-		p.err = chromedp.Run(ctx, chromedp.ActionFunc(func(ectx context.Context) error {
+		p.err = chromedp.Do(ctx, chromedp.Func(func(ectx context.Context, _ *chromedp.Target) error {
 			// Check modelContext.
-			res, _, err := runtime.Evaluate(`typeof navigator.modelContext !== 'undefined'`).Do(ectx)
+			res, err := chromedp.Call(ectx, runtime.Evaluate, runtime.EvaluateParams{
+				Expression: `typeof navigator.modelContext !== 'undefined'`,
+			})
 			if err != nil {
 				return err
 			}
-			if res.Value != nil {
-				json.Unmarshal(res.Value, &p.hasContext)
+			if res.Result != nil && res.Result.Value != nil {
+				json.Unmarshal(res.Result.Value, &p.hasContext)
 			}
 			if !p.hasContext {
 				return nil
 			}
 			// Check modelContextTesting.
-			res2, _, err := runtime.Evaluate(
-				`typeof navigator.modelContextTesting !== 'undefined' && typeof navigator.modelContextTesting.listTools === 'function'`,
-			).Do(ectx)
+			res2, err := chromedp.Call(ectx, runtime.Evaluate, runtime.EvaluateParams{
+				Expression: `typeof navigator.modelContextTesting !== 'undefined' && typeof navigator.modelContextTesting.listTools === 'function'`,
+			})
 			if err != nil {
 				return nil // non-fatal
 			}
-			if res2.Value != nil {
-				json.Unmarshal(res2.Value, &p.hasTesting)
+			if res2.Result != nil && res2.Result.Value != nil {
+				json.Unmarshal(res2.Result.Value, &p.hasTesting)
 			}
 			return nil
 		}))
@@ -205,52 +203,46 @@ func enableWebMCP(ctx context.Context) (*webMCPCollector, error) {
 // Priority: modelContextTesting.listTools() > modelContext.getTools() > method enumeration.
 func discoverToolsViaJS(ctx context.Context) (string, error) {
 	// Try modelContextTesting.listTools() first (sync, no promises).
-	var hasTesting bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(
+	if hasTesting, err := chromedp.Run(ctx, chromedp.Evaluate[bool](
 		`typeof navigator.modelContextTesting !== 'undefined' && typeof navigator.modelContextTesting.listTools === 'function'`,
-		&hasTesting,
 	)); err == nil && hasTesting {
-		var result string
-		if err := chromedp.Run(ctx, chromedp.Evaluate(
+		result, err := chromedp.Run(ctx, chromedp.Evaluate[string](
 			`JSON.stringify(navigator.modelContextTesting.listTools().map(t => ({name: t.name, description: t.description || '', input_schema: t.inputSchema || null})))`,
-			&result,
-		)); err != nil {
+		))
+		if err != nil {
 			return "", fmt.Errorf("discover tools via JS: modelContextTesting.listTools: %w", err)
 		}
 		return result, nil
 	}
 
 	// Fallback: modelContext.getTools() (async — use runtime.Evaluate + awaitPromise).
-	var hasGetTools bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(
+	if hasGetTools, err := chromedp.Run(ctx, chromedp.Evaluate[bool](
 		`typeof navigator.modelContext !== 'undefined' && typeof navigator.modelContext.getTools === 'function'`,
-		&hasGetTools,
 	)); err == nil && hasGetTools {
+		evalRes, err := chromedp.Call(ctx, runtime.Evaluate, runtime.EvaluateParams{
+			Expression:   `navigator.modelContext.getTools().then(tools => JSON.stringify(tools.map(t => ({name: t.name, description: t.description || '', input_schema: t.inputSchema || null}))))`,
+			AwaitPromise: new(true),
+		})
+		if err != nil {
+			return "", fmt.Errorf("discover tools via JS: getTools: %w", err)
+		}
+		if evalRes.ExceptionDetails != nil {
+			return "", fmt.Errorf("discover tools via JS: getTools: JS exception: %s", evalRes.ExceptionDetails.Text)
+		}
 		var result string
-		if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			res, exc, err := runtime.Evaluate(
-				`navigator.modelContext.getTools().then(tools => JSON.stringify(tools.map(t => ({name: t.name, description: t.description || '', input_schema: t.inputSchema || null}))))`,
-			).WithAwaitPromise(true).Do(ctx)
-			if err != nil {
-				return err
-			}
-			if exc != nil {
-				return fmt.Errorf("JS exception: %s", exc.Text)
-			}
-			return json.Unmarshal(res.Value, &result)
-		})); err != nil {
+		if err := json.Unmarshal(evalRes.Result.Value, &result); err != nil {
 			return "", fmt.Errorf("discover tools via JS: getTools: %w", err)
 		}
 		return result, nil
 	}
 
 	// No discovery method — report available methods.
-	var result string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`JSON.stringify({
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[string](`JSON.stringify({
   error: "no tool discovery method available",
   available_methods: typeof navigator.modelContext !== 'undefined' ? Object.getOwnPropertyNames(Object.getPrototypeOf(navigator.modelContext)).filter(m => m !== 'constructor') : [],
   note: "Enable 'WebMCP for testing' flag for tool discovery via modelContextTesting.listTools()."
-})`, &result)); err != nil {
+})`))
+	if err != nil {
 		return "", fmt.Errorf("discover tools via JS: %w", err)
 	}
 	return result, nil
@@ -260,56 +252,53 @@ func discoverToolsViaJS(ctx context.Context) (string, error) {
 // Priority: modelContextTesting.executeTool() > modelContext.getTools().execute().
 func invokeWebToolJS(ctx context.Context, name, inputJSON string) (string, error) {
 	// Try modelContextTesting.executeTool() first (sync).
-	var hasTesting bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(
+	if hasTesting, err := chromedp.Run(ctx, chromedp.Evaluate[bool](
 		`typeof navigator.modelContextTesting !== 'undefined' && typeof navigator.modelContextTesting.executeTool === 'function'`,
-		&hasTesting,
 	)); err == nil && hasTesting {
 		// executeTool returns a Promise. Use CDP Runtime.evaluate with
 		// awaitPromise directly to avoid chromedp's marshaling issues.
+		expr := fmt.Sprintf(
+			`navigator.modelContextTesting.executeTool(%q, %q).then(r => typeof r === 'string' ? r : JSON.stringify(r))`,
+			name, inputJSON,
+		)
+		evalRes, err := chromedp.Call(ctx, runtime.Evaluate, runtime.EvaluateParams{
+			Expression:   expr,
+			AwaitPromise: new(true),
+		})
+		if err != nil {
+			return "", fmt.Errorf("invoke web tool %q via modelContextTesting: %w", name, err)
+		}
+		if evalRes.ExceptionDetails != nil {
+			return "", fmt.Errorf("invoke web tool %q via modelContextTesting: JS exception: %s", name, evalRes.ExceptionDetails.Text)
+		}
 		var result string
-		if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			expr := fmt.Sprintf(
-				`navigator.modelContextTesting.executeTool(%q, %q).then(r => typeof r === 'string' ? r : JSON.stringify(r))`,
-				name, inputJSON,
-			)
-			res, exc, err := runtime.Evaluate(expr).WithAwaitPromise(true).Do(ctx)
-			if err != nil {
-				return err
-			}
-			if exc != nil {
-				return fmt.Errorf("JS exception: %s", exc.Text)
-			}
-			// res.Value is a JSON-encoded string (e.g. "\"...\""").
-			return json.Unmarshal(res.Value, &result)
-		})); err != nil {
+		if err := json.Unmarshal(evalRes.Result.Value, &result); err != nil {
 			return "", fmt.Errorf("invoke web tool %q via modelContextTesting: %w", name, err)
 		}
 		return result, nil
 	}
 
 	// Fallback: modelContext.getTools() + execute (async — use runtime.Evaluate + awaitPromise).
-	var hasGetTools bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(
+	if hasGetTools, err := chromedp.Run(ctx, chromedp.Evaluate[bool](
 		`typeof navigator.modelContext !== 'undefined' && typeof navigator.modelContext.getTools === 'function'`,
-		&hasGetTools,
 	)); err == nil && hasGetTools {
-		var result string
-		if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			expr := fmt.Sprintf(`navigator.modelContext.getTools().then(tools => {
+		expr := fmt.Sprintf(`navigator.modelContext.getTools().then(tools => {
   const tool = tools.find(t => t.name === %q);
   if (!tool) throw new Error("tool not found: %s");
   return tool.execute(%s);
 }).then(r => typeof r === 'string' ? r : JSON.stringify(r))`, name, name, inputJSON)
-			res, exc, err := runtime.Evaluate(expr).WithAwaitPromise(true).Do(ctx)
-			if err != nil {
-				return err
-			}
-			if exc != nil {
-				return fmt.Errorf("JS exception: %s", exc.Text)
-			}
-			return json.Unmarshal(res.Value, &result)
-		})); err != nil {
+		evalRes, err := chromedp.Call(ctx, runtime.Evaluate, runtime.EvaluateParams{
+			Expression:   expr,
+			AwaitPromise: new(true),
+		})
+		if err != nil {
+			return "", fmt.Errorf("invoke web tool %q: %w", name, err)
+		}
+		if evalRes.ExceptionDetails != nil {
+			return "", fmt.Errorf("invoke web tool %q: JS exception: %s", name, evalRes.ExceptionDetails.Text)
+		}
+		var result string
+		if err := json.Unmarshal(evalRes.Result.Value, &result); err != nil {
 			return "", fmt.Errorf("invoke web tool %q: %w", name, err)
 		}
 		return result, nil

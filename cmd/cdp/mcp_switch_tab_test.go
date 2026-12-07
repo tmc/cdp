@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 func TestSwitchTabKeepsEventLoop(t *testing.T) {
@@ -37,8 +37,7 @@ func TestSwitchTabKeepsEventLoop(t *testing.T) {
 			t.Fatalf("switch_tab: result=%+v err=%v", result, err)
 		}
 		ctx, cancel := context.WithTimeout(s.activeCtx(), 2*time.Second)
-		var value int
-		err = chromedp.Run(ctx, chromedp.Evaluate("21 * 2", &value))
+		value, err := chromedp.Run(ctx, chromedp.Evaluate[int]("21 * 2"))
 		cancel()
 		if err != nil || value != 42 {
 			t.Fatalf("evaluation after switch: value=%d err=%v", value, err)

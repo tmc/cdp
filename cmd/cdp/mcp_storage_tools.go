@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Storage tools (localStorage / sessionStorage) ---
@@ -43,7 +43,8 @@ func registerStorageTools(server *mcp.Server, s *mcpSession) {
 
 		if input.Key != "" {
 			js := fmt.Sprintf(`%s.getItem(%q)`, storageObj, input.Key)
-			if err := chromedp.Run(actx, chromedp.Evaluate(js, &result)); err != nil {
+			result, err = chromedp.Run(actx, chromedp.Evaluate[any](js))
+			if err != nil {
 				return nil, nil, fmt.Errorf("get_storage: %w", err)
 			}
 			if result == nil {
@@ -60,7 +61,8 @@ func registerStorageTools(server *mcp.Server, s *mcpSession) {
 				}
 				return r;
 			})()`, storageObj)
-			if err := chromedp.Run(actx, chromedp.Evaluate(js, &result)); err != nil {
+			result, err = chromedp.Run(actx, chromedp.Evaluate[any](js))
+			if err != nil {
 				return nil, nil, fmt.Errorf("get_storage: %w", err)
 			}
 		}
@@ -85,7 +87,7 @@ func registerStorageTools(server *mcp.Server, s *mcpSession) {
 
 		actx := s.activeCtx()
 		js := fmt.Sprintf(`%s.setItem(%q, %q)`, storageObj, input.Key, input.Value)
-		if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+		if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 			return nil, nil, fmt.Errorf("set_storage: %w", err)
 		}
 		return &mcp.CallToolResult{
@@ -109,7 +111,7 @@ func registerStorageTools(server *mcp.Server, s *mcpSession) {
 		} else {
 			js = fmt.Sprintf(`%s.clear()`, storageObj)
 		}
-		if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+		if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 			return nil, nil, fmt.Errorf("clear_storage: %w", err)
 		}
 

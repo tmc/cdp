@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/cdp/jsonv2"
 	"github.com/chromedp/cdproto/webmcp"
-	"github.com/go-json-experiment/json/jsontext"
 )
 
 func TestWebMCPCollector_ToolsAddedRemoved(t *testing.T) {
@@ -18,13 +18,13 @@ func TestWebMCPCollector_ToolsAddedRemoved(t *testing.T) {
 			{
 				Name:        "get_weather",
 				Description: "Get weather for a city",
-				InputSchema: jsontext.Value(`{"type":"object","properties":{"city":{"type":"string"}}}`),
+				InputSchema: jsonv2.Value(`{"type":"object","properties":{"city":{"type":"string"}}}`),
 				FrameID:     cdp.FrameID("frame1"),
 			},
 			{
 				Name:        "search_docs",
 				Description: "Search documentation",
-				InputSchema: jsontext.Value(`{"type":"object","properties":{"query":{"type":"string"}}}`),
+				InputSchema: jsonv2.Value(`{"type":"object","properties":{"query":{"type":"string"}}}`),
 				FrameID:     cdp.FrameID("frame1"),
 				Annotations: &webmcp.Annotation{ReadOnly: true},
 			},
@@ -103,7 +103,7 @@ func TestWebMCPCollector_Invocations(t *testing.T) {
 	c.handleEvent(&webmcp.EventToolResponded{
 		InvocationID: "inv-001",
 		Status:       webmcp.InvocationStatusCompleted,
-		Output:       jsontext.Value(`{"temp":18,"unit":"celsius"}`),
+		Output:       jsonv2.Value(`{"temp":18,"unit":"celsius"}`),
 	})
 
 	invocations = c.listInvocations(0)
@@ -277,7 +277,7 @@ func TestWebMCPCollector_JSONSerialization(t *testing.T) {
 	c.handleEvent(&webmcp.EventToolResponded{
 		InvocationID: "inv-json",
 		Status:       webmcp.InvocationStatusCompleted,
-		Output:       jsontext.Value(`{"result":"ok"}`),
+		Output:       jsonv2.Value(`{"result":"ok"}`),
 	})
 
 	invocations := c.listInvocations(0)

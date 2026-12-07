@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 	"github.com/tmc/cdp/internal/tooldef"
 )
@@ -250,7 +250,7 @@ func TestScriptToolsInBrowser(t *testing.T) {
 	t.Cleanup(stop)
 	ctx, stop := chromedp.NewContext(alloc)
 	t.Cleanup(stop)
-	if err := chromedp.Run(ctx, chromedp.Navigate("data:text/html,<title>fixture</title>")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate("data:text/html,<title>fixture</title>")); err != nil {
 		t.Fatal(err)
 	}
 

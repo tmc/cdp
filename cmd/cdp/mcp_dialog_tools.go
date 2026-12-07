@@ -8,7 +8,7 @@ import (
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Dialog handling ---
@@ -102,12 +102,11 @@ func registerDialogTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		actx := s.activeCtx()
-		cmd := page.HandleJavaScriptDialog(input.Accept)
-		if input.PromptText != "" {
-			cmd = cmd.WithPromptText(input.PromptText)
+		params := page.HandleJavaScriptDialogParams{
+			Accept:     input.Accept,
+			PromptText: input.PromptText,
 		}
-
-		if err := chromedp.Run(actx, cmd); err != nil {
+		if _, err := chromedp.Call(actx, page.HandleJavaScriptDialog, params); err != nil {
 			return nil, nil, fmt.Errorf("handle_dialog: %w", err)
 		}
 
@@ -154,6 +153,6 @@ func registerDialogTools(server *mcp.Server, s *mcpSession) {
 // enableDialogCapture starts listening for JS dialog events.
 func enableDialogCapture(browserCtx context.Context) *dialogCollector {
 	dc := newDialogCollector()
-	chromedp.ListenTarget(browserCtx, dc.handleEvent)
+	_ = chromedp.Listen(browserCtx, dc.handleEvent)
 	return dc
 }

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -47,7 +47,7 @@ func TestInteractionNavigates(t *testing.T) {
 	t.Cleanup(stop)
 	ctx, stop := chromedp.NewContext(alloc)
 	t.Cleanup(stop)
-	if err := chromedp.Run(ctx); err != nil {
+	if err := chromedp.Do(ctx); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,7 +81,7 @@ func TestInteractionNavigates(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := chromedp.Run(ctx, chromedp.Navigate(srv.URL+"/a")); err != nil {
+			if err := chromedp.Do(ctx, chromedp.Navigate(srv.URL+"/a")); err != nil {
 				t.Fatalf("navigate: %v", err)
 			}
 			for _, c := range tt.calls {
@@ -139,7 +139,8 @@ func waitBodyText(t *testing.T, ctx context.Context, want string) {
 	deadline := time.Now().Add(10 * time.Second)
 	var body string
 	for time.Now().Before(deadline) {
-		err := chromedp.Run(ctx, chromedp.Evaluate(`document.body ? document.body.innerText : ""`, &body))
+		var err error
+		body, err = chromedp.Run(ctx, chromedp.Evaluate[string](`document.body ? document.body.innerText : ""`))
 		if err == nil && strings.Contains(body, want) {
 			return
 		}
