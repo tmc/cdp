@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"log"
 	"mime"
@@ -13,8 +12,8 @@ import (
 	"syscall"
 
 	"github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var overridesDir string
@@ -55,19 +54,21 @@ func runOverrides(ctx context.Context, tabID, dir string) error {
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 
 	// Enable Fetch domain
-	if err := chromedp.Run(debugger.chromeCtx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{
-		{
-			URLPattern:   "*",
-			RequestStage: fetch.RequestStageRequest,
+	if _, err := chromedp.Call(debugger.chromeCtx, fetch.Enable, fetch.EnableParams{
+		Patterns: []*fetch.RequestPattern{
+			{
+				URLPattern:   "*",
+				RequestStage: fetch.RequestStageRequest,
+			},
 		},
-	})); err != nil {
+	}); err != nil {
 		return fmt.Errorf("failed to enable fetch: %w", err)
 	}
 
 	log.Printf("Listening for requests. Serving overrides from %s. Press Ctrl+C to stop.", dir)
 
 	// Event listener loop
-	chromedp.ListenTarget(debugger.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debugger.chromeCtx, func(ev any) {
 		if verbose {
 			log.Printf("Event: %T", ev)
 		}
@@ -75,7 +76,9 @@ func runOverrides(ctx context.Context, tabID, dir string) error {
 		case *fetch.EventRequestPaused:
 			go handleRequest(debugger.chromeCtx, e, dir)
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for fetch events: %w", err)
+	}
 
 	// Wait for signal
 	<-sigs
@@ -127,12 +130,15 @@ func handleRequest(ctx context.Context, e *fetch.EventRequestPaused, dir string)
 	log.Printf("HIT: %s -> %s (%s)", e.Request.URL, localPath, contentType)
 
 	// Fulfill request
-	err = chromedp.Run(ctx, fetch.FulfillRequest(e.RequestID, 200).
-		WithBody(base64.StdEncoding.EncodeToString(content)).
-		WithResponseHeaders([]*fetch.HeaderEntry{
+	_, err = chromedp.Call(ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{
+		RequestID:    e.RequestID,
+		ResponseCode: 200,
+		Body:         content,
+		ResponseHeaders: []*fetch.HeaderEntry{
 			{Name: "Content-Type", Value: contentType},
 			{Name: "X-Chdb-Override", Value: "true"},
-		}))
+		},
+	})
 
 	if err != nil {
 		log.Printf("Failed to fulfill request %s: %v", e.RequestID, err)
@@ -140,7 +146,7 @@ func handleRequest(ctx context.Context, e *fetch.EventRequestPaused, dir string)
 }
 
 func continueRequest(ctx context.Context, requestID fetch.RequestID) {
-	if err := chromedp.Run(ctx, fetch.ContinueRequest(requestID)); err != nil {
+	if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: requestID}); err != nil {
 		// Log but don't fail, request might have been cancelled
 		if verbose {
 			log.Printf("Failed to continue request %s: %v", requestID, err)

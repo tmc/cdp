@@ -10,11 +10,12 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/heapprofiler"
 	"github.com/chromedp/cdproto/profiler"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"github.com/gorilla/websocket"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 // ProfileType represents the type of profile
@@ -215,25 +216,21 @@ func (p *Profiler) startCPUProfiling(ctx context.Context) error {
 		return nil
 	}
 
-	return chromedp.Run(p.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Enable profiler
-			if err := profiler.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable profiler
+	if _, err := chromedp.Call(p.session.ChromeCtx, profiler.Enable, cdp.Empty{}); err != nil {
+		return err
+	}
 
-			// Start profiling
-			if err := profiler.Start().Do(ctx); err != nil {
-				return err
-			}
+	// Start profiling
+	if _, err := chromedp.Call(p.session.ChromeCtx, profiler.Start, cdp.Empty{}); err != nil {
+		return err
+	}
 
-			if p.verbose {
-				log.Println("CPU profiling started")
-			}
+	if p.verbose {
+		log.Println("CPU profiling started")
+	}
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // stopCPUProfiling stops CPU profiling and returns the profile
@@ -263,27 +260,18 @@ func (p *Profiler) stopCPUProfiling(ctx context.Context) (*CPUProfile, error) {
 			log.Printf("Warning: failed to disable profiler: %v", err)
 		}
 	} else {
-		err := chromedp.Run(p.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				// Stop profiling
-				var err error
-				profile, err = profiler.Stop().Do(ctx)
-				if err != nil {
-					return err
-				}
-
-				// Disable profiler
-				if err := profiler.Disable().Do(ctx); err != nil {
-					if p.verbose {
-						log.Printf("Warning: failed to disable profiler: %v", err)
-					}
-				}
-
-				return nil
-			}),
-		)
+		// Stop profiling
+		stopRes, err := chromedp.Call(p.session.ChromeCtx, profiler.Stop, cdp.Empty{})
 		if err != nil {
 			return nil, err
+		}
+		profile = stopRes.Profile
+
+		// Disable profiler
+		if _, err := chromedp.Call(p.session.ChromeCtx, profiler.Disable, cdp.Empty{}); err != nil {
+			if p.verbose {
+				log.Printf("Warning: failed to disable profiler: %v", err)
+			}
 		}
 	}
 
@@ -459,48 +447,40 @@ func (p *Profiler) takeHeapSnapshot(ctx context.Context) (*HeapSnapshot, error) 
 
 	var chunks []string
 
-	err := chromedp.Run(p.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Enable heap profiler
-			if err := heapprofiler.Enable().Do(ctx); err != nil {
-				return err
-			}
-
-			// Listen for heap snapshot chunks
-			chromedp.ListenTarget(ctx, func(ev interface{}) {
-				switch ev := ev.(type) {
-				case *heapprofiler.EventAddHeapSnapshotChunk:
-					chunks = append(chunks, ev.Chunk)
-					if p.verbose {
-						log.Printf("Received heap snapshot chunk: %d bytes", len(ev.Chunk))
-					}
-
-				case *heapprofiler.EventReportHeapSnapshotProgress:
-					if ev.Done > 0 && ev.Total > 0 {
-						progress := float64(ev.Done) / float64(ev.Total) * 100
-						fmt.Printf("\rProgress: %.0f%%", progress)
-					}
-				}
-			})
-
-			// Take snapshot
-			if err := heapprofiler.TakeHeapSnapshot().Do(ctx); err != nil {
-				return err
-			}
-
-			// Disable heap profiler
-			if err := heapprofiler.Disable().Do(ctx); err != nil {
-				if p.verbose {
-					log.Printf("Warning: failed to disable heap profiler: %v", err)
-				}
-			}
-
-			return nil
-		}),
-	)
-
-	if err != nil {
+	// Enable heap profiler
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.Enable, cdp.Empty{}); err != nil {
 		return nil, err
+	}
+
+	// Listen for heap snapshot chunks
+	if err := chromedp.Listen(p.session.ChromeCtx, func(ev any) {
+		switch ev := ev.(type) {
+		case *heapprofiler.EventAddHeapSnapshotChunk:
+			chunks = append(chunks, ev.Chunk)
+			if p.verbose {
+				log.Printf("Received heap snapshot chunk: %d bytes", len(ev.Chunk))
+			}
+
+		case *heapprofiler.EventReportHeapSnapshotProgress:
+			if ev.Done > 0 && ev.Total > 0 {
+				progress := float64(ev.Done) / float64(ev.Total) * 100
+				fmt.Printf("\rProgress: %.0f%%", progress)
+			}
+		}
+	}); err != nil {
+		return nil, err
+	}
+
+	// Take snapshot
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.TakeHeapSnapshot, heapprofiler.TakeHeapSnapshotParams{}); err != nil {
+		return nil, err
+	}
+
+	// Disable heap profiler
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.Disable, cdp.Empty{}); err != nil {
+		if p.verbose {
+			log.Printf("Warning: failed to disable heap profiler: %v", err)
+		}
 	}
 
 	return p.processSnapshotChunks(chunks)
@@ -650,12 +630,7 @@ func (p *Profiler) printHeapSnapshotSummary() {
 
 // getMemoryInfo gets current memory usage information
 func (p *Profiler) getMemoryInfo(ctx context.Context) (*MemoryInfo, error) {
-	var result interface{}
-
-	err := chromedp.Run(p.session.ChromeCtx,
-		chromedp.Evaluate(`performance.memory`, &result),
-	)
-
+	result, err := chromedp.Run(p.session.ChromeCtx, chromedp.Evaluate[any](`performance.memory`))
 	if err != nil {
 		return nil, err
 	}
@@ -729,13 +704,7 @@ func (p *Profiler) ensureSession(ctx context.Context, targetID string) error {
 			}
 		}
 	} else {
-		err = chromedp.Run(p.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				return runtime.Enable().Do(ctx)
-			}),
-		)
-
-		if err != nil {
+		if _, err := chromedp.Call(p.session.ChromeCtx, runtime.Enable, cdp.Empty{}); err != nil {
 			return fmt.Errorf("failed to enable runtime: %w", err)
 		}
 	}
@@ -751,28 +720,24 @@ func (p *Profiler) StartSampling(ctx context.Context, interval int) error {
 		return err
 	}
 
-	return chromedp.Run(p.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Enable heap profiler
-			if err := heapprofiler.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable heap profiler
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.Enable, cdp.Empty{}); err != nil {
+		return err
+	}
 
-			// Start sampling
-			params := heapprofiler.StartSampling()
-			if interval > 0 {
-				params = params.WithSamplingInterval(float64(interval))
-			}
+	// Start sampling
+	params := heapprofiler.StartSamplingParams{}
+	if interval > 0 {
+		params.SamplingInterval = float64(interval)
+	}
 
-			if err := params.Do(ctx); err != nil {
-				return err
-			}
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.StartSampling, params); err != nil {
+		return err
+	}
 
-			fmt.Printf("Heap sampling started (interval: %d bytes)\n", interval)
+	fmt.Printf("Heap sampling started (interval: %d bytes)\n", interval)
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // StopSampling stops sampling and returns the profile
@@ -781,30 +746,18 @@ func (p *Profiler) StopSampling(ctx context.Context) error {
 		return errors.New("no active session")
 	}
 
-	var profile *heapprofiler.SamplingHeapProfile
-
-	err := chromedp.Run(p.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Stop sampling
-			var err error
-			profile, err = heapprofiler.StopSampling().Do(ctx)
-			if err != nil {
-				return err
-			}
-
-			// Disable heap profiler
-			if err := heapprofiler.Disable().Do(ctx); err != nil {
-				if p.verbose {
-					log.Printf("Warning: failed to disable heap profiler: %v", err)
-				}
-			}
-
-			return nil
-		}),
-	)
-
+	// Stop sampling
+	stopRes, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.StopSampling, cdp.Empty{})
 	if err != nil {
 		return err
+	}
+	profile := stopRes.Profile
+
+	// Disable heap profiler
+	if _, err := chromedp.Call(p.session.ChromeCtx, heapprofiler.Disable, cdp.Empty{}); err != nil {
+		if p.verbose {
+			log.Printf("Warning: failed to disable heap profiler: %v", err)
+		}
 	}
 
 	if profile != nil {

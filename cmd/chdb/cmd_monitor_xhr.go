@@ -14,8 +14,8 @@ import (
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/domdebugger"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var (
@@ -64,7 +64,7 @@ func runMonitorXHR(ctx context.Context, tabID string) error {
 
 	// Set XHR Breakpoint
 	log.Printf("Setting XHR breakpoint for pattern: '%s'", monitorXHRUrlPattern)
-	if err := chromedp.Run(debuggerClient.chromeCtx, domdebugger.SetXHRBreakpoint(monitorXHRUrlPattern)); err != nil {
+	if _, err := chromedp.Call(debuggerClient.chromeCtx, domdebugger.SetXHRBreakpoint, domdebugger.SetXHRBreakpointParams{URL: monitorXHRUrlPattern}); err != nil {
 		return fmt.Errorf("failed to set XHR breakpoint: %w", err)
 	}
 
@@ -74,7 +74,7 @@ func runMonitorXHR(ctx context.Context, tabID string) error {
 	// Channel to signal resume
 	resumeChan := make(chan bool)
 
-	chromedp.ListenTarget(debuggerClient.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debuggerClient.chromeCtx, func(ev any) {
 		switch e := ev.(type) {
 		case *debugger.EventPaused:
 			log.Printf("Paused! Reason: %s", e.Reason)
@@ -90,7 +90,9 @@ func runMonitorXHR(ctx context.Context, tabID string) error {
 				resumeChan <- true
 			}()
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for debugger events: %w", err)
+	}
 
 	// Main loop to handle resume and interrupt
 	sigs := make(chan os.Signal, 1)
@@ -103,7 +105,7 @@ func runMonitorXHR(ctx context.Context, tabID string) error {
 			return nil
 		case <-resumeChan:
 			// Resume execution
-			if err := chromedp.Run(debuggerClient.chromeCtx, debugger.Resume()); err != nil {
+			if _, err := chromedp.Call(debuggerClient.chromeCtx, debugger.Resume, debugger.ResumeParams{}); err != nil {
 				log.Printf("Failed to resume: %v", err)
 			} else {
 				log.Println("Resumed execution.")
@@ -193,22 +195,15 @@ func dumpStackState(ctx context.Context, ev *debugger.EventPaused, outDir string
 
 func getScopeVariables(ctx context.Context, objectID runtime.RemoteObjectID) (map[string]interface{}, error) {
 	// Get properties of the scope object
-	var props []*runtime.PropertyDescriptor
-	err := chromedp.Run(ctx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Own properties only, generate preview for values
-			// GetProperties returns: result, internalProperties, privateProperties, exceptionDetails, err
-			p, _, _, _, err := runtime.GetProperties(objectID).
-				WithOwnProperties(true).
-				WithGeneratePreview(true).
-				Do(ctx)
-			props = p
-			return err
-		}),
-	)
+	res, err := chromedp.Call(ctx, runtime.GetProperties, runtime.GetPropertiesParams{
+		ObjectID:        objectID,
+		OwnProperties:   new(true),
+		GeneratePreview: new(true),
+	})
 	if err != nil {
 		return nil, err
 	}
+	props := res.Result
 
 	variables := make(map[string]interface{})
 	for _, prop := range props {

@@ -11,13 +11,14 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // ChromeTab represents a Chrome tab or target
@@ -161,46 +162,41 @@ func (cd *ChromeDebugger) Attach(ctx context.Context, port string) error {
 
 // enableDomains enables necessary Chrome DevTools domains
 func (cd *ChromeDebugger) enableDomains(ctx context.Context) error {
-	return chromedp.Run(cd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Enable Page domain
-			if err := page.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable Page domain
+	if _, err := chromedp.Call(cd.session.ChromeCtx, page.Enable, page.EnableParams{}); err != nil {
+		return err
+	}
 
-			// Enable Runtime domain
-			if err := runtime.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable Runtime domain
+	if _, err := chromedp.Call(cd.session.ChromeCtx, runtime.Enable, cdp.Empty{}); err != nil {
+		return err
+	}
 
-			// Enable Network domain
-			if err := network.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable Network domain
+	if _, err := chromedp.Call(cd.session.ChromeCtx, network.Enable, network.EnableParams{}); err != nil {
+		return err
+	}
 
-			// Enable DOM domain
-			if err := dom.Enable().Do(ctx); err != nil {
-				return err
-			}
+	// Enable DOM domain
+	if _, err := chromedp.Call(cd.session.ChromeCtx, dom.Enable, dom.EnableParams{}); err != nil {
+		return err
+	}
 
-			// Enable Debugger domain for JavaScript debugging
-			_, err := debugger.Enable().Do(ctx)
-			if err != nil {
-				return err
-			}
+	// Enable Debugger domain for JavaScript debugging
+	if _, err := chromedp.Call(cd.session.ChromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
+		return err
+	}
 
-			if cd.verbose {
-				log.Println("Chrome DevTools domains enabled")
-			}
+	if cd.verbose {
+		log.Println("Chrome DevTools domains enabled")
+	}
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // startEventMonitoring starts monitoring Chrome events
 func (cd *ChromeDebugger) startEventMonitoring() {
-	chromedp.ListenTarget(cd.session.ChromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(cd.session.ChromeCtx, func(ev any) {
 		switch ev := ev.(type) {
 		case *runtime.EventConsoleAPICalled:
 			cd.handleConsoleMessage(ev)
@@ -228,7 +224,9 @@ func (cd *ChromeDebugger) startEventMonitoring() {
 		case *debugger.EventPaused:
 			cd.handleDebuggerPaused(ev)
 		}
-	})
+	}); err != nil && cd.verbose {
+		log.Printf("Failed to listen for Chrome events: %v", err)
+	}
 }
 
 // handleConsoleMessage handles console output from Chrome
@@ -247,13 +245,13 @@ func (cd *ChromeDebugger) handleConsoleMessage(ev *runtime.EventConsoleAPICalled
 
 	prefix := ""
 	switch ev.Type {
-	case runtime.APITypeError:
+	case runtime.ConsoleAPICalledTypeError:
 		prefix = "[CONSOLE ERROR]"
-	case runtime.APITypeWarning:
+	case runtime.ConsoleAPICalledTypeWarning:
 		prefix = "[CONSOLE WARN]"
-	case runtime.APITypeInfo:
+	case runtime.ConsoleAPICalledTypeInfo:
 		prefix = "[CONSOLE INFO]"
-	case runtime.APITypeDebug:
+	case runtime.ConsoleAPICalledTypeDebug:
 		prefix = "[CONSOLE DEBUG]"
 	default:
 		prefix = "[CONSOLE]"
@@ -285,11 +283,11 @@ func (cd *ChromeDebugger) handleDialog(ev *page.EventJavascriptDialogOpening) {
 	fmt.Printf("[DIALOG] %s: %s\n", ev.Type, ev.Message)
 
 	// Auto-accept dialogs in non-interactive mode
-	chromedp.Run(cd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return page.HandleJavaScriptDialog(true).Do(ctx)
-		}),
-	)
+	go func() {
+		_, _ = chromedp.Call(cd.session.ChromeCtx, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{
+			Accept: true,
+		})
+	}()
 }
 
 // handleDebuggerPaused handles debugger pause events
@@ -299,7 +297,7 @@ func (cd *ChromeDebugger) handleDebuggerPaused(ev *debugger.EventPaused) {
 	if len(ev.CallFrames) > 0 {
 		frame := ev.CallFrames[0]
 		fmt.Printf("  Location: %s:%d:%d\n",
-			frame.Location.ScriptID, frame.Location.LineNumber, frame.Location.ColumnNumber)
+			frame.Location.ScriptID, frame.Location.LineNumber, derefInt64(frame.Location.ColumnNumber))
 		if frame.FunctionName != "" {
 			fmt.Printf("  Function: %s\n", frame.FunctionName)
 		}
@@ -350,9 +348,7 @@ func (cd *ChromeDebugger) handleNetworkFinished(ev *network.EventLoadingFinished
 	}
 
 	if req, exists := cd.networkRequests[string(ev.RequestID)]; exists {
-		if ev.Timestamp != nil {
-			req.Duration = float64(ev.Timestamp.Time().Unix()) - float64(req.Timestamp.Unix())
-		}
+		req.Duration = time.Since(req.Timestamp).Seconds()
 
 		if cd.verbose {
 			log.Printf("[NETWORK COMPLETE] %s %s - %dms",
@@ -401,22 +397,15 @@ func (cd *ChromeDebugger) Navigate(ctx context.Context, url string, tabID string
 
 	// If specific tab requested, switch to it
 	if tabID != "" {
-		err := chromedp.Run(cd.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				return target.ActivateTarget(target.ID(tabID)).Do(ctx)
-			}),
-		)
-		if err != nil {
+		if _, err := chromedp.CallBrowser(cd.session.ChromeCtx, target.ActivateTarget, target.ActivateTargetParams{
+			TargetID: target.ID(tabID),
+		}); err != nil {
 			return fmt.Errorf("failed to activate target: %w", err)
 		}
 	}
 
 	// Navigate to URL
-	err := chromedp.Run(cd.session.ChromeCtx,
-		chromedp.Navigate(url),
-	)
-
-	if err != nil {
+	if err := chromedp.Do(cd.session.ChromeCtx, chromedp.Navigate(url)); err != nil {
 		return fmt.Errorf("failed to navigate: %w", err)
 	}
 
@@ -433,21 +422,14 @@ func (cd *ChromeDebugger) EvaluateJS(ctx context.Context, expression string, tab
 
 	// If specific tab requested, switch to it
 	if tabID != "" {
-		err := chromedp.Run(cd.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				return target.ActivateTarget(target.ID(tabID)).Do(ctx)
-			}),
-		)
-		if err != nil {
+		if _, err := chromedp.CallBrowser(cd.session.ChromeCtx, target.ActivateTarget, target.ActivateTargetParams{
+			TargetID: target.ID(tabID),
+		}); err != nil {
 			return nil, fmt.Errorf("failed to activate target: %w", err)
 		}
 	}
 
-	var result interface{}
-	err := chromedp.Run(cd.session.ChromeCtx,
-		chromedp.Evaluate(expression, &result),
-	)
-
+	result, err := chromedp.Run(cd.session.ChromeCtx, chromedp.Evaluate[any](expression))
 	if err != nil {
 		return nil, fmt.Errorf("failed to evaluate JavaScript: %w", err)
 	}

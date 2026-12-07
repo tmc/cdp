@@ -7,9 +7,10 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/runtime"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // DeviceController handles device emulation and touch operations
@@ -103,36 +104,37 @@ func (dc *DeviceController) SetDeviceProfile(ctx context.Context, profileName st
 		return fmt.Errorf("unknown device profile: %s", profileName)
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Set device metrics override
-			if err := emulation.SetDeviceMetricsOverride(
-				profile.Width,
-				profile.Height,
-				profile.DeviceScaleFactor,
-				profile.Mobile,
-			).WithScreenOrientation(&emulation.ScreenOrientation{
-				Type:  emulation.OrientationTypePortraitPrimary,
-				Angle: 0,
-			}).Do(ctx); err != nil {
-				return err
-			}
+	// Set device metrics override
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+		Width:             profile.Width,
+		Height:            profile.Height,
+		DeviceScaleFactor: profile.DeviceScaleFactor,
+		Mobile:            profile.Mobile,
+		ScreenOrientation: &emulation.ScreenOrientation{
+			Type:  emulation.ScreenOrientationTypePortraitPrimary,
+			Angle: 0,
+		},
+	}); err != nil {
+		return err
+	}
 
-			// Set touch emulation
-			if profile.TouchEnabled {
-				if err := emulation.SetTouchEmulationEnabled(true).Do(ctx); err != nil {
-					return err
-				}
-			}
+	// Set touch emulation
+	if profile.TouchEnabled {
+		if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{
+			Enabled: true,
+		}); err != nil {
+			return err
+		}
+	}
 
-			// Set user agent override
-			if err := emulation.SetUserAgentOverride(profile.UserAgent).Do(ctx); err != nil {
-				return err
-			}
+	// Set user agent override
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+		UserAgent: profile.UserAgent,
+	}); err != nil {
+		return err
+	}
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // SetCustomDevice sets custom device metrics
@@ -141,28 +143,26 @@ func (dc *DeviceController) SetCustomDevice(ctx context.Context, width, height i
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Set device metrics override
-			if err := emulation.SetDeviceMetricsOverride(
-				width,
-				height,
-				scaleFactor,
-				mobile,
-			).Do(ctx); err != nil {
-				return err
-			}
+	// Set device metrics override
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+		Width:             width,
+		Height:            height,
+		DeviceScaleFactor: scaleFactor,
+		Mobile:            mobile,
+	}); err != nil {
+		return err
+	}
 
-			// Set touch emulation
-			if touch {
-				if err := emulation.SetTouchEmulationEnabled(true).Do(ctx); err != nil {
-					return err
-				}
-			}
+	// Set touch emulation
+	if touch {
+		if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{
+			Enabled: true,
+		}); err != nil {
+			return err
+		}
+	}
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // ResetDevice resets device emulation to desktop
@@ -171,26 +171,26 @@ func (dc *DeviceController) ResetDevice(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Clear device metrics override
-			if err := emulation.ClearDeviceMetricsOverride().Do(ctx); err != nil {
-				return err
-			}
+	// Clear device metrics override
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.ClearDeviceMetricsOverride, cdp.Empty{}); err != nil {
+		return err
+	}
 
-			// Disable touch emulation
-			if err := emulation.SetTouchEmulationEnabled(false).Do(ctx); err != nil {
-				return err
-			}
+	// Disable touch emulation
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetTouchEmulationEnabled, emulation.SetTouchEmulationEnabledParams{
+		Enabled: false,
+	}); err != nil {
+		return err
+	}
 
-			// Reset user agent
-			if err := emulation.SetUserAgentOverride("").Do(ctx); err != nil {
-				return err
-			}
+	// Reset user agent
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+		UserAgent: "",
+	}); err != nil {
+		return err
+	}
 
-			return nil
-		}),
-	)
+	return nil
 }
 
 // SimulateTouch simulates a touch event at the specified coordinates
@@ -199,63 +199,59 @@ func (dc *DeviceController) SimulateTouch(ctx context.Context, x, y float64, tou
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Use JavaScript to simulate touch events
-			expression := fmt.Sprintf(`
-				(function() {
-					const touchType = '%s';
-					const x = %f;
-					const y = %f;
+	// Use JavaScript to simulate touch events
+	expression := fmt.Sprintf(`
+		(function() {
+			const touchType = '%s';
+			const x = %f;
+			const y = %f;
 
-					let eventType;
-					switch (touchType) {
-						case 'start':
-							eventType = 'touchstart';
-							break;
-						case 'move':
-							eventType = 'touchmove';
-							break;
-						case 'end':
-							eventType = 'touchend';
-							break;
-						case 'cancel':
-							eventType = 'touchcancel';
-							break;
-						default:
-							return { error: 'Invalid touch type: ' + touchType };
-					}
+			let eventType;
+			switch (touchType) {
+				case 'start':
+					eventType = 'touchstart';
+					break;
+				case 'move':
+					eventType = 'touchmove';
+					break;
+				case 'end':
+					eventType = 'touchend';
+					break;
+				case 'cancel':
+					eventType = 'touchcancel';
+					break;
+				default:
+					return { error: 'Invalid touch type: ' + touchType };
+			}
 
-					const touch = new Touch({
-						identifier: 1,
-						target: document.elementFromPoint(x, y) || document.body,
-						clientX: x,
-						clientY: y,
-						radiusX: 11,
-						radiusY: 11,
-						rotationAngle: 0,
-						force: 1
-					});
+			const touch = new Touch({
+				identifier: 1,
+				target: document.elementFromPoint(x, y) || document.body,
+				clientX: x,
+				clientY: y,
+				radiusX: 11,
+				radiusY: 11,
+				rotationAngle: 0,
+				force: 1
+			});
 
-					const touchEvent = new TouchEvent(eventType, {
-						cancelable: true,
-						bubbles: true,
-						touches: eventType === 'touchend' || eventType === 'touchcancel' ? [] : [touch],
-						targetTouches: eventType === 'touchend' || eventType === 'touchcancel' ? [] : [touch],
-						changedTouches: [touch]
-					});
+			const touchEvent = new TouchEvent(eventType, {
+				cancelable: true,
+				bubbles: true,
+				touches: eventType === 'touchend' || eventType === 'touchcancel' ? [] : [touch],
+				targetTouches: eventType === 'touchend' || eventType === 'touchcancel' ? [] : [touch],
+				changedTouches: [touch]
+			});
 
-					const target = document.elementFromPoint(x, y) || document.body;
-					target.dispatchEvent(touchEvent);
+			const target = document.elementFromPoint(x, y) || document.body;
+			target.dispatchEvent(touchEvent);
 
-					return { success: true, type: eventType, x: x, y: y };
-				})()
-			`, touchType, x, y)
+			return { success: true, type: eventType, x: x, y: y };
+		})()
+	`, touchType, x, y)
 
-			_, _, err := runtime.Evaluate(expression).Do(ctx)
-			return err
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, runtime.Evaluate, runtime.EvaluateParams{Expression: expression})
+	return err
 }
 
 // Tap simulates a tap at the specified coordinates
@@ -331,12 +327,11 @@ func (dc *DeviceController) Swipe(ctx context.Context, startX, startY, endX, end
 		})()
 	`, startX, startY, endX, endY, duration)
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			_, _, err := runtime.Evaluate(expression).WithAwaitPromise(true).Do(ctx)
-			return err
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, runtime.Evaluate, runtime.EvaluateParams{
+		Expression:   expression,
+		AwaitPromise: new(true),
+	})
+	return err
 }
 
 // GetDeviceInfo gets current device emulation information
@@ -345,75 +340,65 @@ func (dc *DeviceController) GetDeviceInfo(ctx context.Context) (map[string]inter
 		return nil, errors.New("not connected to Chrome")
 	}
 
-	var deviceInfo map[string]interface{}
-	err := chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			expression := `
-				(function() {
-					return {
-						userAgent: navigator.userAgent,
-						platform: navigator.platform,
-						vendor: navigator.vendor,
-						cookieEnabled: navigator.cookieEnabled,
-						language: navigator.language,
-						languages: navigator.languages,
-						onLine: navigator.onLine,
-						screen: {
-							width: screen.width,
-							height: screen.height,
-							availWidth: screen.availWidth,
-							availHeight: screen.availHeight,
-							colorDepth: screen.colorDepth,
-							pixelDepth: screen.pixelDepth,
-							orientation: screen.orientation ? {
-								type: screen.orientation.type,
-								angle: screen.orientation.angle
-							} : null
-						},
-						window: {
-							innerWidth: window.innerWidth,
-							innerHeight: window.innerHeight,
-							outerWidth: window.outerWidth,
-							outerHeight: window.outerHeight,
-							devicePixelRatio: window.devicePixelRatio
-						},
-						touchSupport: {
-							maxTouchPoints: navigator.maxTouchPoints,
-							touchEvent: 'TouchEvent' in window,
-							touchStart: 'ontouchstart' in window
-						},
-						mediaQueries: {
-							mobile: window.matchMedia('(max-width: 768px)').matches,
-							tablet: window.matchMedia('(min-width: 769px) and (max-width: 1024px)').matches,
-							desktop: window.matchMedia('(min-width: 1025px)').matches,
-							portrait: window.matchMedia('(orientation: portrait)').matches,
-							landscape: window.matchMedia('(orientation: landscape)').matches,
-							retina: window.matchMedia('(-webkit-min-device-pixel-ratio: 2)').matches
-						}
-					};
-				})()
-			`
-
-			res, _, err := runtime.Evaluate(expression).Do(ctx)
-			if err != nil {
-				return err
-			}
-
-			if res.Value != nil {
-				var result interface{}
-				if json.Unmarshal(res.Value, &result) == nil {
-					if resultMap, ok := result.(map[string]interface{}); ok {
-						deviceInfo = resultMap
-					}
+	expression := `
+		(function() {
+			return {
+				userAgent: navigator.userAgent,
+				platform: navigator.platform,
+				vendor: navigator.vendor,
+				cookieEnabled: navigator.cookieEnabled,
+				language: navigator.language,
+				languages: navigator.languages,
+				onLine: navigator.onLine,
+				screen: {
+					width: screen.width,
+					height: screen.height,
+					availWidth: screen.availWidth,
+					availHeight: screen.availHeight,
+					colorDepth: screen.colorDepth,
+					pixelDepth: screen.pixelDepth,
+					orientation: screen.orientation ? {
+						type: screen.orientation.type,
+						angle: screen.orientation.angle
+					} : null
+				},
+				window: {
+					innerWidth: window.innerWidth,
+					innerHeight: window.innerHeight,
+					outerWidth: window.outerWidth,
+					outerHeight: window.outerHeight,
+					devicePixelRatio: window.devicePixelRatio
+				},
+				touchSupport: {
+					maxTouchPoints: navigator.maxTouchPoints,
+					touchEvent: 'TouchEvent' in window,
+					touchStart: 'ontouchstart' in window
+				},
+				mediaQueries: {
+					mobile: window.matchMedia('(max-width: 768px)').matches,
+					tablet: window.matchMedia('(min-width: 769px) and (max-width: 1024px)').matches,
+					desktop: window.matchMedia('(min-width: 1025px)').matches,
+					portrait: window.matchMedia('(orientation: portrait)').matches,
+					landscape: window.matchMedia('(orientation: landscape)').matches,
+					retina: window.matchMedia('(-webkit-min-device-pixel-ratio: 2)').matches
 				}
-			}
+			};
+		})()
+	`
 
-			return nil
-		}),
-	)
-
+	evalRes, err := chromedp.Call(dc.debugger.chromeCtx, runtime.Evaluate, runtime.EvaluateParams{Expression: expression})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get device info: %w", err)
+	}
+
+	var deviceInfo map[string]interface{}
+	if evalRes.Result != nil && evalRes.Result.Value != nil {
+		var result interface{}
+		if json.Unmarshal(evalRes.Result.Value, &result) == nil {
+			if resultMap, ok := result.(map[string]interface{}); ok {
+				deviceInfo = resultMap
+			}
+		}
 	}
 
 	return deviceInfo, nil
@@ -425,27 +410,29 @@ func (dc *DeviceController) SetOrientation(ctx context.Context, orientation stri
 		return errors.New("not connected to Chrome")
 	}
 
-	var orientationType emulation.OrientationType
+	var orientationType emulation.ScreenOrientationType
 	switch orientation {
 	case "portrait-primary":
-		orientationType = emulation.OrientationTypePortraitPrimary
+		orientationType = emulation.ScreenOrientationTypePortraitPrimary
 	case "portrait-secondary":
-		orientationType = emulation.OrientationTypePortraitSecondary
+		orientationType = emulation.ScreenOrientationTypePortraitSecondary
 	case "landscape-primary":
-		orientationType = emulation.OrientationTypeLandscapePrimary
+		orientationType = emulation.ScreenOrientationTypeLandscapePrimary
 	case "landscape-secondary":
-		orientationType = emulation.OrientationTypeLandscapeSecondary
+		orientationType = emulation.ScreenOrientationTypeLandscapeSecondary
 	default:
 		return fmt.Errorf("invalid orientation: %s (use: portrait-primary, portrait-secondary, landscape-primary, landscape-secondary)", orientation)
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return emulation.SetDeviceMetricsOverride(0, 0, 0, false).
-				WithScreenOrientation(&emulation.ScreenOrientation{
-					Type:  orientationType,
-					Angle: angle,
-				}).Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+		Width:             0,
+		Height:            0,
+		DeviceScaleFactor: 0,
+		Mobile:            false,
+		ScreenOrientation: &emulation.ScreenOrientation{
+			Type:  orientationType,
+			Angle: angle,
+		},
+	})
+	return err
 }

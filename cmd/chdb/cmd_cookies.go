@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var clearCookies bool
@@ -41,7 +42,7 @@ func manageCookies(ctx context.Context, tabID string) error {
 	}
 
 	if clearCookies {
-		if err := chromedp.Run(debugger.chromeCtx, network.ClearBrowserCookies()); err != nil {
+		if _, err := chromedp.Call(debugger.chromeCtx, network.ClearBrowserCookies, cdp.Empty{}); err != nil {
 			return fmt.Errorf("failed to clear cookies: %w", err)
 		}
 		if verbose {
@@ -51,15 +52,11 @@ func manageCookies(ctx context.Context, tabID string) error {
 	}
 
 	// List cookies
-	var cookies []*network.Cookie
-	if err := chromedp.Run(debugger.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		// GetCookies returns the cookies for the current page's URL.
-		var err error
-		cookies, err = network.GetCookies().Do(ctx)
-		return err
-	})); err != nil {
+	res, err := chromedp.Call(debugger.chromeCtx, network.GetCookies, network.GetCookiesParams{})
+	if err != nil {
 		return fmt.Errorf("failed to get cookies: %w", err)
 	}
+	cookies := res.Cookies
 
 	enc := json.NewEncoder(log.Writer())
 	enc.SetIndent("", "  ")

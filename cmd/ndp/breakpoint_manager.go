@@ -16,7 +16,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/runtime"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // BreakpointType represents the type of breakpoint
@@ -144,95 +144,98 @@ func (bm *BreakpointManager) parseLocation(location string) (*Breakpoint, error)
 
 // setLineBreakpoint sets a breakpoint at a specific line
 func (bm *BreakpointManager) setLineBreakpoint(ctx context.Context, bp *Breakpoint) error {
-	return chromedp.Run(bm.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// First, get all parsed scripts to find the right one
-			scripts, err := bm.getScripts(ctx)
-			if err != nil {
-				return err
-			}
+	// First, get all parsed scripts to find the right one
+	scripts, err := bm.getScripts(bm.session.ChromeCtx)
+	if err != nil {
+		return err
+	}
 
-			// Find matching script
-			var targetScript *debugger.EventScriptParsed
-			locationParts := strings.Split(bp.Location, ":")
-			fileName := locationParts[0]
+	// Find matching script
+	var targetScript *debugger.EventScriptParsed
+	locationParts := strings.Split(bp.Location, ":")
+	fileName := locationParts[0]
 
-			for _, script := range scripts {
-				if strings.Contains(script.URL, fileName) ||
-					filepath.Base(script.URL) == fileName {
-					targetScript = script
-					break
-				}
-			}
+	for _, script := range scripts {
+		if strings.Contains(script.URL, fileName) ||
+			filepath.Base(script.URL) == fileName {
+			targetScript = script
+			break
+		}
+	}
 
-			if targetScript == nil {
-				// Script not loaded yet, set pending breakpoint
-				return bm.setPendingBreakpoint(ctx, bp)
-			}
+	if targetScript == nil {
+		// Script not loaded yet, set pending breakpoint
+		return bm.setPendingBreakpoint(bm.session.ChromeCtx, bp)
+	}
 
-			// Set breakpoint by URL
-			params := debugger.SetBreakpointByURL(int64(bp.LineNumber)).
-				WithURL(targetScript.URL)
+	// Set breakpoint by URL
+	params := debugger.SetBreakpointByURLParams{
+		LineNumber: int64(bp.LineNumber),
+		URL:        targetScript.URL,
+	}
 
-			if bp.Condition != "" {
-				params = params.WithCondition(bp.Condition)
-			}
+	if bp.Condition != "" {
+		params.Condition = bp.Condition
+	}
 
-			if bp.ColumnNumber > 0 {
-				params = params.WithColumnNumber(int64(bp.ColumnNumber))
-			}
+	if bp.ColumnNumber > 0 {
+		params.ColumnNumber = new(int64(bp.ColumnNumber))
+	}
 
-			bpID, locations, err := params.Do(ctx)
-			if err != nil {
-				return err
-			}
+	res, err := chromedp.Call(bm.session.ChromeCtx, debugger.SetBreakpointByURL, params)
+	if err != nil {
+		return err
+	}
 
-			bp.ID = string(bpID)
-			bp.ScriptID = targetScript.ScriptID
-			bp.Resolved = true
+	bp.ID = string(res.BreakpointID)
+	bp.ScriptID = targetScript.ScriptID
+	bp.Resolved = true
 
-			if len(locations) > 0 {
-				loc := locations[0]
-				bp.LineNumber = int(loc.LineNumber)
-				bp.ColumnNumber = int(loc.ColumnNumber)
-			}
+	if len(res.Locations) > 0 {
+		loc := res.Locations[0]
+		bp.LineNumber = int(loc.LineNumber)
+		bp.ColumnNumber = int(derefInt64(loc.ColumnNumber))
+	}
 
-			return nil
-		}),
-	)
+	return nil
+}
+
+func derefInt64(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 // setFunctionBreakpoint sets a breakpoint on a function
 func (bm *BreakpointManager) setFunctionBreakpoint(ctx context.Context, bp *Breakpoint) error {
-	return chromedp.Run(bm.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Use Runtime.evaluate to find the function
-			expression := fmt.Sprintf(`
-				(function() {
-					if (typeof %s === 'function') {
-						return true;
-					}
-					return false;
-				})()
-			`, bp.Location)
-
-			result, exception, err := runtime.Evaluate(expression).Do(ctx)
-			if err != nil {
-				return err
+	// Use Runtime.evaluate to find the function
+	expression := fmt.Sprintf(`
+		(function() {
+			if (typeof %s === 'function') {
+				return true;
 			}
+			return false;
+		})()
+	`, bp.Location)
 
-			if exception != nil {
-				return fmt.Errorf("function %s not found", bp.Location)
-			}
+	evalRes, err := chromedp.Call(bm.session.ChromeCtx, runtime.Evaluate, runtime.EvaluateParams{
+		Expression: expression,
+	})
+	if err != nil {
+		return err
+	}
 
-			if result.Value != nil {
-				// Function exists; set the breakpoint on its location.
-				return bm.setFunctionBreakpointWorkaround(ctx, bp)
-			}
+	if evalRes.ExceptionDetails != nil {
+		return fmt.Errorf("function %s not found", bp.Location)
+	}
 
-			return fmt.Errorf("function %s not found", bp.Location)
-		}),
-	)
+	if evalRes.Result != nil && evalRes.Result.Value != nil {
+		// Function exists; set the breakpoint on its location.
+		return bm.setFunctionBreakpointWorkaround(bm.session.ChromeCtx, bp)
+	}
+
+	return fmt.Errorf("function %s not found", bp.Location)
 }
 
 // setFunctionBreakpointWorkaround sets a function breakpoint using evaluation
@@ -254,13 +257,15 @@ func (bm *BreakpointManager) setFunctionBreakpointWorkaround(ctx context.Context
 		})()
 	`, bp.Location, bp.Location, bp.Location)
 
-	_, exception, err := runtime.Evaluate(expression).Do(ctx)
+	evalRes, err := chromedp.Call(ctx, runtime.Evaluate, runtime.EvaluateParams{
+		Expression: expression,
+	})
 	if err != nil {
 		return err
 	}
 
-	if exception != nil {
-		return fmt.Errorf("failed to set function breakpoint: %v", exception)
+	if evalRes.ExceptionDetails != nil {
+		return fmt.Errorf("failed to set function breakpoint: %v", evalRes.ExceptionDetails)
 	}
 
 	bp.Resolved = true
@@ -273,20 +278,22 @@ func (bm *BreakpointManager) setPendingBreakpoint(ctx context.Context, bp *Break
 	locationParts := strings.Split(bp.Location, ":")
 	fileName := locationParts[0]
 
-	params := debugger.SetBreakpointByURL(int64(bp.LineNumber)).
-		WithURLRegex(fmt.Sprintf(".*%s.*", fileName))
-
-	if bp.Condition != "" {
-		params = params.WithCondition(bp.Condition)
+	params := debugger.SetBreakpointByURLParams{
+		LineNumber: int64(bp.LineNumber),
+		URLRegex:   fmt.Sprintf(".*%s.*", fileName),
 	}
 
-	bpID, locations, err := params.Do(ctx)
+	if bp.Condition != "" {
+		params.Condition = bp.Condition
+	}
+
+	res, err := chromedp.Call(ctx, debugger.SetBreakpointByURL, params)
 	if err != nil {
 		return err
 	}
 
-	bp.ID = string(bpID)
-	bp.Resolved = len(locations) > 0 // Will be resolved when script loads
+	bp.ID = string(res.BreakpointID)
+	bp.Resolved = len(res.Locations) > 0 // Will be resolved when script loads
 
 	return nil
 }
@@ -306,13 +313,9 @@ func (bm *BreakpointManager) RemoveBreakpoint(ctx context.Context, breakpointID 
 	}
 
 	// Remove from debugger
-	err := chromedp.Run(bm.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.RemoveBreakpoint(debugger.BreakpointID(bp.ID)).Do(ctx)
-		}),
-	)
-
-	if err != nil {
+	if _, err := chromedp.Call(bm.session.ChromeCtx, debugger.RemoveBreakpoint, debugger.RemoveBreakpointParams{
+		BreakpointID: debugger.BreakpointID(bp.ID),
+	}); err != nil {
 		return err
 	}
 

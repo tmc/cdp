@@ -6,10 +6,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var outDomFile string
@@ -48,28 +47,36 @@ func dumpDom(ctx context.Context, tabID string) error {
 
 	if domSelector == "" {
 		// Dump full document
-		err = chromedp.Run(debugger.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-			root, err := dom.GetDocument().Do(ctx)
-			if err != nil {
-				return err
+		docRes, docErr := chromedp.Call(debugger.chromeCtx, dom.GetDocument, dom.GetDocumentParams{})
+		if docErr != nil {
+			err = docErr
+		} else {
+			outerRes, outerErr := chromedp.Call(debugger.chromeCtx, dom.GetOuterHTML, dom.GetOuterHTMLParams{
+				NodeID: docRes.Root.NodeID,
+			})
+			if outerErr != nil {
+				err = outerErr
+			} else {
+				res = outerRes.OuterHTML
 			}
-			res, err = dom.GetOuterHTML().WithNodeID(root.NodeID).Do(ctx)
-			return err
-		}))
+		}
 	} else {
 		// Dump specific node
-		err = chromedp.Run(debugger.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var nodes []*cdp.Node
-			if err := chromedp.Nodes(domSelector, &nodes, chromedp.ByQuery).Do(ctx); err != nil {
-				return err
+		nodes, nodesErr := chromedp.Run(debugger.chromeCtx, chromedp.Nodes(chromedp.CSS(domSelector)))
+		if nodesErr != nil {
+			err = nodesErr
+		} else if len(nodes) == 0 {
+			err = fmt.Errorf("no nodes found for selector: %s", domSelector)
+		} else {
+			outerRes, outerErr := chromedp.Call(debugger.chromeCtx, dom.GetOuterHTML, dom.GetOuterHTMLParams{
+				NodeID: nodes[0].NodeID,
+			})
+			if outerErr != nil {
+				err = outerErr
+			} else {
+				res = outerRes.OuterHTML
 			}
-			if len(nodes) == 0 {
-				return fmt.Errorf("no nodes found for selector: %s", domSelector)
-			}
-			// Dump first match
-			res, err = dom.GetOuterHTML().WithNodeID(nodes[0].NodeID).Do(ctx)
-			return err
-		}))
+		}
 	}
 
 	if err != nil {

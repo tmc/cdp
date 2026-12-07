@@ -14,13 +14,15 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	cdpruntime "github.com/chromedp/cdproto/runtime"
 	cdptarget "github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 )
 
 // ChromeTarget represents a Chrome tab or debug target
@@ -128,21 +130,21 @@ func (cd *ChromeDebugger) Connect(ctx context.Context, targetID string) error {
 		log.Printf("Connecting via browser WS=%s target ID=%s", browserWSURL, target.ID)
 	}
 
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, browserWSURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, browserWSURL)
 	cd.cancel = allocCancel
 
 	var opts []chromedp.ContextOption
 	if cd.verbose {
 		opts = append(opts, chromedp.WithLogf(log.Printf))
 	}
-	opts = append(opts, chromedp.WithExistingTarget(cdptarget.ID(target.ID)))
+	opts = append(opts, chromedp.WithTargetID(cdptarget.ID(target.ID)), chromedp.WithDetachOnCancel())
 
 	chromeCtx, chromeCancel := chromedp.NewContext(allocCtx, opts...)
 	cd.chromeCtx = chromeCtx
 	cd.chromeCancel = chromeCancel
 
 	// Test connection
-	if err := chromedp.Run(chromeCtx, chromedp.Evaluate("1+1", nil)); err != nil {
+	if _, err := chromedp.Run(chromeCtx, chromedp.Evaluate[chromedp.Void]("1+1")); err != nil {
 		cd.Close()
 		return fmt.Errorf("failed to connect to target: %w", err)
 	}
@@ -165,41 +167,36 @@ func (cd *ChromeDebugger) EnableDomains(ctx context.Context, domains ...string) 
 
 	// Use the chrome context, not the passed context
 	// The passed context might be short-lived while cd.chromeCtx persists
-	return chromedp.Run(cd.chromeCtx,
-		chromedp.ActionFunc(func(innerCtx context.Context) error {
-			for _, domain := range domains {
-				switch domain {
-				case "Runtime":
-					if err := cdpruntime.Enable().Do(innerCtx); err != nil {
-						return fmt.Errorf(fmt.Sprintf("failed to enable %s", domain)+": %w", err)
-					}
-				case "Page":
-					if err := page.Enable().Do(innerCtx); err != nil {
-						return fmt.Errorf(fmt.Sprintf("failed to enable %s", domain)+": %w", err)
-					}
-				case "Network":
-					if err := network.Enable().Do(innerCtx); err != nil {
-						return fmt.Errorf(fmt.Sprintf("failed to enable %s", domain)+": %w", err)
-					}
-				case "DOM":
-					if err := dom.Enable().Do(innerCtx); err != nil {
-						return fmt.Errorf(fmt.Sprintf("failed to enable %s", domain)+": %w", err)
-					}
-				case "Debugger":
-					_, err := debugger.Enable().Do(innerCtx)
-					if err != nil {
-						return fmt.Errorf(fmt.Sprintf("failed to enable %s", domain)+": %w", err)
-					}
-				}
+	for _, domain := range domains {
+		switch domain {
+		case "Runtime":
+			if _, err := chromedp.Call(cd.chromeCtx, cdpruntime.Enable, cdp.Empty{}); err != nil {
+				return fmt.Errorf("failed to enable %s: %w", domain, err)
 			}
-
-			if cd.verbose {
-				log.Printf("Enabled domains: %v", domains)
+		case "Page":
+			if _, err := chromedp.Call(cd.chromeCtx, page.Enable, page.EnableParams{}); err != nil {
+				return fmt.Errorf("failed to enable %s: %w", domain, err)
 			}
+		case "Network":
+			if _, err := chromedp.Call(cd.chromeCtx, network.Enable, network.EnableParams{}); err != nil {
+				return fmt.Errorf("failed to enable %s: %w", domain, err)
+			}
+		case "DOM":
+			if _, err := chromedp.Call(cd.chromeCtx, dom.Enable, dom.EnableParams{}); err != nil {
+				return fmt.Errorf("failed to enable %s: %w", domain, err)
+			}
+		case "Debugger":
+			if _, err := chromedp.Call(cd.chromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
+				return fmt.Errorf("failed to enable %s: %w", domain, err)
+			}
+		}
+	}
 
-			return nil
-		}),
-	)
+	if cd.verbose {
+		log.Printf("Enabled domains: %v", domains)
+	}
+
+	return nil
 }
 
 // Execute executes JavaScript in the Chrome context
@@ -208,16 +205,11 @@ func (cd *ChromeDebugger) Execute(ctx context.Context, expression string) (inter
 		return nil, errors.New("not connected to Chrome")
 	}
 
-	var result interface{}
 	// Use a timeout context for the evaluation
 	evalCtx, evalCancel := context.WithTimeout(cd.chromeCtx, 10*time.Second)
 	defer evalCancel()
 
-	err := chromedp.Run(evalCtx,
-		chromedp.Evaluate(expression, &result),
-	)
-
-	return result, err
+	return chromedp.Run(evalCtx, chromedp.Evaluate[any](expression))
 }
 
 // Navigate navigates to a URL
@@ -230,9 +222,7 @@ func (cd *ChromeDebugger) Navigate(ctx context.Context, url string) error {
 	navCtx, navCancel := context.WithTimeout(cd.chromeCtx, 15*time.Second)
 	defer navCancel()
 
-	return chromedp.Run(navCtx,
-		chromedp.Navigate(url),
-	)
+	return chromedp.Do(navCtx, chromedp.Navigate(url))
 }
 
 // TakeScreenshot takes a screenshot
@@ -241,15 +231,11 @@ func (cd *ChromeDebugger) TakeScreenshot(ctx context.Context, filename string) e
 		return errors.New("not connected to Chrome")
 	}
 
-	var buf []byte
 	// Use a timeout context for the screenshot capture
 	screenshotCtx, screenshotCancel := context.WithTimeout(cd.chromeCtx, 10*time.Second)
 	defer screenshotCancel()
 
-	err := chromedp.Run(screenshotCtx,
-		chromedp.CaptureScreenshot(&buf),
-	)
-
+	buf, err := chromedp.Run(screenshotCtx, chromedp.CaptureScreenshot())
 	if err != nil {
 		return err
 	}
@@ -314,7 +300,7 @@ func (cd *ChromeDebugger) MonitorNetwork(ctx context.Context, duration time.Dura
 	requestCount := 0
 
 	// Listen for network events
-	chromedp.ListenTarget(cd.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(cd.chromeCtx, func(ev any) {
 		switch ev := ev.(type) {
 		case *network.EventRequestWillBeSent:
 			requestCount++
@@ -326,7 +312,9 @@ func (cd *ChromeDebugger) MonitorNetwork(ctx context.Context, duration time.Dura
 				ev.Response.StatusText,
 				ev.Response.MimeType)
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for network events: %w", err)
+	}
 
 	// Wait for duration or until interrupted
 	if duration > 0 {

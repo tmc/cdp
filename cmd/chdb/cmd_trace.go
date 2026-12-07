@@ -8,9 +8,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/tracing"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var (
@@ -55,7 +56,7 @@ func runTrace(ctx context.Context, tabID string) error {
 
 	traceDone := make(chan struct{})
 
-	chromedp.ListenTarget(debugger.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debugger.chromeCtx, func(ev any) {
 		switch e := ev.(type) {
 		case *tracing.EventDataCollected:
 			for _, event := range e.Value {
@@ -64,16 +65,19 @@ func runTrace(ctx context.Context, tabID string) error {
 		case *tracing.EventTracingComplete:
 			close(traceDone)
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for trace events: %w", err)
+	}
 
 	log.Printf("Recording trace for %v...", traceDuration)
 
-	err := chromedp.Run(debugger.chromeCtx,
-		tracing.Start(), // Default categories
-		chromedp.Sleep(traceDuration),
-		tracing.End(),
-	)
-	if err != nil {
+	if _, err := chromedp.Call(debugger.chromeCtx, tracing.Start, tracing.StartParams{}); err != nil {
+		return fmt.Errorf("tracing failed: %w", err)
+	}
+	if err := chromedp.Do(debugger.chromeCtx, chromedp.Sleep(traceDuration)); err != nil {
+		return fmt.Errorf("tracing failed: %w", err)
+	}
+	if _, err := chromedp.Call(debugger.chromeCtx, tracing.End, cdp.Empty{}); err != nil {
 		return fmt.Errorf("tracing failed: %w", err)
 	}
 
