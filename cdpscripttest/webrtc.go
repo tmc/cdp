@@ -7,7 +7,6 @@
 package cdpscripttest
 
 import (
-	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
 
@@ -33,10 +32,4 @@ func WebRTCAllocatorOptionsWithMedia(videoPath, audioPath string) []chromedp.Exe
 		opts = append(opts, chromedp.Flag("use-file-for-fake-audio-capture", audioPath))
 	}
 	return opts
-}
-
-// evalAwaitPromise configures a Runtime.evaluate call to await the result
-// if it is a Promise. Useful for evaluating async JS expressions.
-func evalAwaitPromise(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-	return p.WithAwaitPromise(true)
 }

@@ -3,7 +3,6 @@ package cdpscripttest
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -20,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 )
@@ -130,29 +130,35 @@ func (s *State) StartScreenRecording(opts ScreenRecordOptions) (string, error) {
 	}
 	var crop *screenCrop
 	if opts.Selector != "" {
-		var box screenCrop
 		js := fmt.Sprintf(`(() => { const e = document.querySelector(%q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); if (!r.width || !r.height || c.display === "none" || c.visibility === "hidden" || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return null; return {X:r.x,Y:r.y,Width:r.width,Height:r.height}; })()`, opts.Selector)
-		if err := chromedp.Run(s.cdpCtx, chromedp.Evaluate(js, &box)); err != nil {
+		box, err := chromedp.Run(s.cdpCtx, chromedp.Evaluate[*screenCrop](js))
+		if err != nil {
 			return "", fmt.Errorf("screenrecord: query selector %q: %w", opts.Selector, err)
 		}
-		if box.Width <= 0 || box.Height <= 0 {
+		if box == nil || box.Width <= 0 || box.Height <= 0 {
 			return "", fmt.Errorf("screenrecord: selector %q is missing or hidden", opts.Selector)
 		}
-		crop = &box
+		crop = box
 	}
 	r := &screenRecorder{ctx: s.cdpCtx, path: path, opts: opts, crop: crop, ffmpeg: ffmpeg, started: time.Now()}
-	chromedp.ListenTarget(s.cdpCtx, func(ev any) {
+	if err := chromedp.Listen(s.cdpCtx, func(ev any) {
 		if f, ok := ev.(*page.EventScreencastFrame); ok {
 			if !r.addFrame(f) {
 				return
 			}
 			// Chrome sends more frames only after an ack. The ack must run
 			// off the listener goroutine: chromedp dispatches events
-			// synchronously, so calling Run here would deadlock.
-			go chromedp.Run(s.cdpCtx, page.ScreencastFrameAck(f.SessionID))
+			// synchronously, so calling Call here would deadlock.
+			go chromedp.Call(s.cdpCtx, page.ScreencastFrameAck, page.ScreencastFrameAckParams{SessionID: f.SessionID})
 		}
-	})
-	if err := chromedp.Run(s.cdpCtx, page.StartScreencast().WithFormat(page.ScreencastFormatJpeg).WithQuality(int64(opts.Quality)).WithEveryNthFrame(1)); err != nil {
+	}); err != nil {
+		return "", fmt.Errorf("screenrecord: listen screencast: %w", err)
+	}
+	if _, err := chromedp.Call(s.cdpCtx, page.StartScreencast, page.StartScreencastParams{
+		Format:        page.StartScreencastFormatJpeg,
+		Quality:       new(int64(opts.Quality)),
+		EveryNthFrame: 1,
+	}); err != nil {
 		return "", fmt.Errorf("screenrecord: start screencast: %w", err)
 	}
 	s.recorder = r
@@ -257,11 +263,7 @@ func (s *State) stopScreenRecordingIfActive() (string, int, error) {
 // addFrame records ev and reports whether the recording is still active,
 // in which case the frame should be acked.
 func (r *screenRecorder) addFrame(ev *page.EventScreencastFrame) bool {
-	data, err := base64.StdEncoding.DecodeString(ev.Data)
-	if err != nil {
-		return !r.isStopped()
-	}
-	img, err := jpeg.Decode(bytes.NewReader(data))
+	img, err := jpeg.Decode(bytes.NewReader(ev.Data))
 	if err != nil {
 		return !r.isStopped()
 	}
@@ -272,8 +274,9 @@ func (r *screenRecorder) addFrame(ev *page.EventScreencastFrame) bool {
 		}
 	}
 	t := time.Now()
-	if ev.Metadata != nil && ev.Metadata.Timestamp != nil {
-		t = time.Time(*ev.Metadata.Timestamp)
+	if ev.Metadata != nil && ev.Metadata.Timestamp != 0 {
+		sec, frac := math.Modf(float64(ev.Metadata.Timestamp))
+		t = time.Unix(int64(sec), int64(frac*1e9))
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -338,7 +341,7 @@ func (r *screenRecorder) stop() (ScreenRecordResult, error) {
 	frames := append([]screenFrame(nil), r.frames...)
 	result := r.resultLocked()
 	r.mu.Unlock()
-	if err := chromedp.Run(r.ctx, chromedp.ActionFunc(func(ctx context.Context) error { return page.StopScreencast().Do(ctx) })); err != nil {
+	if _, err := chromedp.Call(r.ctx, page.StopScreencast, cdp.Empty{}); err != nil {
 		return result, fmt.Errorf("screenrecord: stop screencast: %w", err)
 	}
 	if result.Frames == 0 {

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/tmc/cdp/cdpscripttest"
 	"github.com/tmc/cdp/cdpscripttest/report"
 	"github.com/tmc/cdp/internal/browser"
@@ -99,7 +100,7 @@ func runArgs(args []string, stdout, stderr io.Writer) int {
 	if *debugPort > 0 {
 		// Connect to an already-running Chrome instance via debug port.
 		remoteURL := fmt.Sprintf("http://localhost:%d", *debugPort)
-		allocCtx, allocCancel = chromedp.NewRemoteAllocator(ctx, remoteURL)
+		allocCtx, allocCancel = remote.NewAllocator(ctx, remoteURL)
 		out.info(fmt.Sprintf("connecting to existing browser at %s", remoteURL))
 	} else {
 		// Launch a new browser process.

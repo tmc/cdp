@@ -1,6 +1,7 @@
 package cdpscripttest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -25,7 +26,9 @@ func startCoverage(s *State) (*coverage.Collector, error) {
 		return nil, nil
 	}
 	c := coverage.New(false)
-	if err := chromedp.Run(s.cdpCtx, chromedp.ActionFunc(c.Start)); err != nil {
+	if err := chromedp.Do(s.cdpCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+		return c.Start(ctx)
+	})); err != nil {
 		return nil, fmt.Errorf("start coverage: %w", err)
 	}
 	return c, nil

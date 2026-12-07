@@ -68,9 +68,8 @@ func addCDPConds(conds map[string]script.Cond) {
 			if err != nil {
 				return false, nil
 			}
-			var found bool
-			err = chromedp.Run(cs.cdpCtx,
-				chromedp.Evaluate(fmt.Sprintf(`!!document.querySelector(%q)`, sel), &found),
+			found, err := chromedp.Run(cs.cdpCtx,
+				chromedp.Evaluate[bool](fmt.Sprintf(`!!document.querySelector(%q)`, sel)),
 			)
 			if err != nil {
 				return false, nil
@@ -87,8 +86,8 @@ func addCDPConds(conds map[string]script.Cond) {
 			if err != nil {
 				return false, nil
 			}
-			var title string
-			if err := chromedp.Run(cs.cdpCtx, chromedp.Title(&title)); err != nil {
+			title, err := chromedp.Run(cs.cdpCtx, chromedp.Title())
+			if err != nil {
 				return false, nil
 			}
 			matched, err := filepath.Match(glob, title)

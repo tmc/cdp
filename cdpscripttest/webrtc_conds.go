@@ -27,9 +27,8 @@ func rtcCond() script.Cond {
 			if err != nil {
 				return false, nil
 			}
-			var found bool
-			err = chromedp.Run(cs.cdpCtx,
-				chromedp.Evaluate(`typeof window.__cdpst_rtc_connections !== 'undefined'`, &found),
+			found, err := chromedp.Run(cs.cdpCtx,
+				chromedp.Evaluate[bool](`typeof window.__cdpst_rtc_connections !== 'undefined'`),
 			)
 			if err != nil {
 				return false, nil
@@ -54,9 +53,8 @@ func rtcStateCond() script.Cond {
 				if (typeof window.__cdpst_rtc_getState !== 'function') return '';
 				return window.__cdpst_rtc_getState(%d);
 			})()`, cs.rtcSelectedPeer)
-			var got string
-			err = chromedp.Run(cs.cdpCtx,
-				chromedp.Evaluate(js, &got),
+			got, err := chromedp.Run(cs.cdpCtx,
+				chromedp.Evaluate[string](js),
 			)
 			if err != nil {
 				return false, nil
@@ -107,9 +105,8 @@ func rtcDCCond() script.Cond {
 				}
 				return false;
 			})()`, label)
-			var found bool
-			err = chromedp.Run(cs.cdpCtx,
-				chromedp.Evaluate(js, &found),
+			found, err := chromedp.Run(cs.cdpCtx,
+				chromedp.Evaluate[bool](js),
 			)
 			if err != nil {
 				return false, nil
@@ -144,9 +141,8 @@ func rtcCodecCond() script.Cond {
 				}
 				return false;
 			})()`, name)
-			var found bool
-			err = chromedp.Run(cs.cdpCtx,
-				chromedp.Evaluate(js, &found),
+			found, err := chromedp.Run(cs.cdpCtx,
+				chromedp.Evaluate[bool](js),
 			)
 			if err != nil {
 				return false, nil

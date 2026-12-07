@@ -1,7 +1,6 @@
 package cdpscripttest
 
 import (
-	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -55,10 +54,10 @@ func requireRTC(s *script.State, cmd string) (*State, error) {
 
 // rtcEval evaluates a JS expression and unmarshals the result into dst.
 func rtcEval(cs *State, expr string, dst any) error {
-	var raw json.RawMessage
-	if err := chromedp.Run(cs.cdpCtx,
-		chromedp.Evaluate(expr, &raw),
-	); err != nil {
+	raw, err := chromedp.Run(cs.cdpCtx,
+		chromedp.Evaluate[[]byte](expr),
+	)
+	if err != nil {
 		return err
 	}
 	if dst != nil {
@@ -86,15 +85,13 @@ func RTCInject() script.Cmd {
 				return nil, err
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var id page.ScriptIdentifier
-				if err := chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					var err error
-					id, err = page.AddScriptToEvaluateOnNewDocument(webrtcHelperJS).Do(ctx)
-					return err
-				})); err != nil {
+				res, err := chromedp.Call(cs.cdpCtx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+					Source: webrtcHelperJS,
+				})
+				if err != nil {
 					return "", "", fmt.Errorf("rtc-inject: %w", err)
 				}
-				cs.injectedScripts = append(cs.injectedScripts, id)
+				cs.injectedScripts = append(cs.injectedScripts, res.Identifier)
 				cs.rtcInjected = true
 				return "", "", nil
 			}, nil
@@ -240,10 +237,10 @@ func RTCWait() script.Cmd {
 				})()`, targetState)
 
 				for {
-					var peerID float64
-					if err := chromedp.Run(cs.cdpCtx,
-						chromedp.Evaluate(check, &peerID),
-					); err != nil {
+					peerID, err := chromedp.Run(cs.cdpCtx,
+						chromedp.Evaluate[float64](check),
+					)
+					if err != nil {
 						return "", "", fmt.Errorf("rtc-wait: %w", err)
 					}
 					if peerID >= 0 {
@@ -453,10 +450,10 @@ func RTCDevices() script.Cmd {
 						return {kind: dev.kind, label: dev.label};
 					});
 				})`
-				var raw json.RawMessage
-				if err := chromedp.Run(cs.cdpCtx,
-					chromedp.Evaluate(expr, &raw, evalAwaitPromise),
-				); err != nil {
+				raw, err := chromedp.Run(cs.cdpCtx,
+					chromedp.Evaluate[[]byte](expr, chromedp.EvalAwaitPromise),
+				)
+				if err != nil {
 					return "", "", fmt.Errorf("rtc-devices: %w", err)
 				}
 				if err := json.Unmarshal(raw, &devices); err != nil {
@@ -709,15 +706,13 @@ func RTCMockScreenShare() script.Cmd {
 				// Inject via addScriptToEvaluateOnNewDocument so the mock is
 				// set up on every new document, before page JS calls getDisplayMedia.
 				mockJS := fmt.Sprintf(`if (window.__cdpst_rtc_mockScreenShare) { window.__cdpst_rtc_mockScreenShare(%d, %d, %d); }`, width, height, fps)
-				var id page.ScriptIdentifier
-				if err := chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					var err error
-					id, err = page.AddScriptToEvaluateOnNewDocument(mockJS).Do(ctx)
-					return err
-				})); err != nil {
+				res, err := chromedp.Call(cs.cdpCtx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+					Source: mockJS,
+				})
+				if err != nil {
 					return "", "", fmt.Errorf("rtc-mock-screenshare: %w", err)
 				}
-				cs.injectedScripts = append(cs.injectedScripts, id)
+				cs.injectedScripts = append(cs.injectedScripts, res.Identifier)
 				return "", "", nil
 			}, nil
 		},

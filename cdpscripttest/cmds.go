@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/cdpinput"
@@ -240,9 +241,9 @@ func Navigate() script.Cmd {
 			}
 			url := cs.baseURL + args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
-				err = chromedp.Run(cs.cdpCtx,
+				err = chromedp.Do(cs.cdpCtx,
 					chromedp.Navigate(url),
-					chromedp.WaitReady("body", chromedp.ByQuery),
+					chromedp.WaitReady(chromedp.CSS("body")),
 				)
 				if err != nil {
 					return "", "", err
@@ -274,7 +275,7 @@ func WaitVisible() script.Cmd {
 			sel := args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
 				out, err := runWithWaitTimeout(cs, "wait-visible", sel, timeout,
-					chromedp.WaitVisible(sel, chromedp.ByQuery),
+					chromedp.WaitVisible(chromedp.CSS(sel)),
 				)
 				return out, "", err
 			}, nil
@@ -303,7 +304,7 @@ func WaitNotVisible() script.Cmd {
 			sel := args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
 				out, err := runWithWaitTimeout(cs, "wait-not-visible", sel, timeout,
-					chromedp.WaitNotPresent(sel, chromedp.ByQuery),
+					chromedp.WaitNotPresent(chromedp.CSS(sel)),
 				)
 				return out, "", err
 			}, nil
@@ -347,17 +348,17 @@ func Timeout() script.Cmd {
 //
 // Use this in custom commands to get consistent timeout and failure
 // screenshot behavior. Pass 0 for timeout to use the state default.
-func RunWithWaitTimeout(cs *State, cmdName, sel string, timeout time.Duration, actions ...chromedp.Action) (stdout string, err error) {
+func RunWithWaitTimeout(cs *State, cmdName, sel string, timeout time.Duration, actions ...chromedp.Action[chromedp.Void]) (stdout string, err error) {
 	return runWithWaitTimeout(cs, cmdName, sel, timeout, actions...)
 }
 
-func runWithWaitTimeout(cs *State, cmdName, sel string, timeout time.Duration, actions ...chromedp.Action) (stdout string, err error) {
+func runWithWaitTimeout(cs *State, cmdName, sel string, timeout time.Duration, actions ...chromedp.Action[chromedp.Void]) (stdout string, err error) {
 	if timeout <= 0 {
 		timeout = cs.WaitTimeout()
 	}
 	ctx, cancel := context.WithTimeout(cs.cdpCtx, timeout)
 	defer cancel()
-	err = chromedp.Run(ctx, actions...)
+	err = chromedp.Do(ctx, actions...)
 	if err == nil {
 		return "", nil
 	}
@@ -390,8 +391,8 @@ func captureFailureScreenshot(cs *State, cmdName, sel string) string {
 	name := fmt.Sprintf("%s-fail-%s.png", cmdName, safe)
 	dest := filepath.Join(dir, name)
 
-	var buf []byte
-	if err := chromedp.Run(cs.cdpCtx, chromedp.FullScreenshot(&buf, 90)); err != nil {
+	buf, err := chromedp.Run(cs.cdpCtx, chromedp.FullScreenshot(90))
+	if err != nil {
 		return ""
 	}
 	if err := os.WriteFile(dest, buf, 0o666); err != nil {
@@ -437,13 +438,13 @@ func Click() script.Cmd {
 					if err != nil {
 						return "", "", err
 					}
-					err = chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
+					err = chromedp.Do(cs.cdpCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 						return cdpinput.ClickAt(ctx, p)
 					}))
 					return "", "", err
 				}
 				stdout, err = runWithWaitTimeout(cs, "click", sel, 0,
-					chromedp.Click(sel, chromedp.ByQuery),
+					chromedp.Click(chromedp.CSS(sel)),
 				)
 				return stdout, "", err
 			}, nil
@@ -471,7 +472,7 @@ func SendKeys() script.Cmd {
 			sel, text := args[0], args[1]
 			return func(s *script.State) (stdout, stderr string, err error) {
 				stdout, err = runWithWaitTimeout(cs, "send-keys", sel, 0,
-					chromedp.SendKeys(sel, text, chromedp.ByQuery),
+					chromedp.SendKeys(chromedp.CSS(sel), text),
 				)
 				return stdout, "", err
 			}, nil
@@ -498,9 +499,8 @@ func Eval() script.Cmd {
 			}
 			js := strings.Join(args, " ")
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var result interface{}
-				err = chromedp.Run(cs.cdpCtx,
-					chromedp.Evaluate(js, &result),
+				result, err := chromedp.Run(cs.cdpCtx,
+					chromedp.Evaluate[any](js),
 				)
 				if err != nil {
 					return "", "", err
@@ -536,9 +536,8 @@ func EvalFile() script.Cmd {
 				if err != nil {
 					return "", "", err
 				}
-				var result interface{}
-				if err := chromedp.Run(cs.cdpCtx,
-					chromedp.Evaluate(string(data), &result),
+				if err := chromedp.Do(cs.cdpCtx,
+					chromedp.Evaluate[chromedp.Void](string(data)),
 				); err != nil {
 					return "", "", err
 				}
@@ -566,10 +565,10 @@ func URL() script.Cmd {
 				return nil, err
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var u string
-				if err := chromedp.Run(cs.cdpCtx,
-					chromedp.Evaluate(`window.location.href`, &u),
-				); err != nil {
+				u, err := chromedp.Run(cs.cdpCtx,
+					chromedp.Evaluate[string](`window.location.href`),
+				)
+				if err != nil {
 					return "", "", err
 				}
 				return u + "\n", "", nil
@@ -598,9 +597,8 @@ func Text() script.Cmd {
 			}
 			sel := args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var text string
-				err = chromedp.Run(cs.cdpCtx,
-					chromedp.Text(sel, &text, chromedp.ByQuery),
+				text, err := chromedp.Run(cs.cdpCtx,
+					chromedp.Text(chromedp.CSS(sel)),
 				)
 				if err != nil {
 					return "", "", err
@@ -631,9 +629,8 @@ func HTML() script.Cmd {
 			}
 			sel := args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var inner string
-				err = chromedp.Run(cs.cdpCtx,
-					chromedp.InnerHTML(sel, &inner, chromedp.ByQuery),
+				inner, err := chromedp.Run(cs.cdpCtx,
+					chromedp.InnerHTML(chromedp.CSS(sel)),
 				)
 				if err != nil {
 					return "", "", err
@@ -662,8 +659,7 @@ func Title() script.Cmd {
 				return nil, err
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var title string
-				err = chromedp.Run(cs.cdpCtx, chromedp.Title(&title))
+				title, err := chromedp.Run(cs.cdpCtx, chromedp.Title())
 				if err != nil {
 					return "", "", err
 				}
@@ -708,9 +704,7 @@ func Screenshot() script.Cmd {
 			dir := cs.artifactDirFn()
 			dest := filepath.Join(dir, filename)
 			captureFull := func() ([]byte, error) {
-				var buf []byte
-				err := chromedp.Run(cs.cdpCtx, chromedp.FullScreenshot(&buf, 100))
-				return buf, err
+				return chromedp.Run(cs.cdpCtx, chromedp.FullScreenshot(100))
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
 				if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
@@ -776,19 +770,13 @@ func ScreenshotSel() script.Cmd {
 			dir := cs.artifactDirFn()
 			dest := filepath.Join(dir, filename)
 			captureSel := func() ([]byte, error) {
-				var buf []byte
-				if padding == 0 {
-					err := chromedp.Run(cs.cdpCtx,
-						chromedp.ScrollIntoView(sel, chromedp.ByQuery),
-						chromedp.Screenshot(sel, &buf, chromedp.ByQuery),
-					)
-					return buf, err
+				if err := chromedp.Do(cs.cdpCtx, chromedp.ScrollIntoView(chromedp.CSS(sel))); err != nil {
+					return nil, err
 				}
-				err := chromedp.Run(cs.cdpCtx,
-					chromedp.ScrollIntoView(sel, chromedp.ByQuery),
-					screenshotWithPadding(sel, padding, &buf),
-				)
-				return buf, err
+				if padding == 0 {
+					return chromedp.Run(cs.cdpCtx, chromedp.Screenshot(chromedp.CSS(sel)))
+				}
+				return chromedp.Run(cs.cdpCtx, screenshotWithPadding(sel, padding))
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
 				if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
@@ -814,10 +802,10 @@ func ScreenshotSel() script.Cmd {
 
 // screenshotWithPadding captures a CSS selector's bounding box expanded by
 // pad pixels on each side using page.CaptureScreenshot with an explicit clip.
-func screenshotWithPadding(sel string, pad float64, buf *[]byte) chromedp.Action {
-	return chromedp.ActionFunc(func(ctx context.Context) error {
+func screenshotWithPadding(sel string, pad float64) chromedp.Action[[]byte] {
+	return func(ctx context.Context, t *chromedp.Target) ([]byte, error) {
 		// Get the element's bounding rect via JS.
-		var rect struct {
+		type boxRect struct {
 			X, Y, Width, Height float64
 		}
 		js := fmt.Sprintf(`(function(){
@@ -825,8 +813,9 @@ func screenshotWithPadding(sel string, pad float64, buf *[]byte) chromedp.Action
 			return {X: r.left + window.scrollX, Y: r.top + window.scrollY,
 			        Width: r.width, Height: r.height};
 		})()`, sel)
-		if err := chromedp.Evaluate(js, &rect).Do(ctx); err != nil {
-			return err
+		rect, err := chromedp.Evaluate[boxRect](js)(ctx, t)
+		if err != nil {
+			return nil, err
 		}
 
 		x := math.Round(rect.X - pad)
@@ -841,18 +830,17 @@ func screenshotWithPadding(sel string, pad float64, buf *[]byte) chromedp.Action
 		}
 
 		clip := &page.Viewport{X: x, Y: y, Width: w, Height: h, Scale: 1}
-		data, err := page.CaptureScreenshot().
-			WithFormat(page.CaptureScreenshotFormatPng).
-			WithCaptureBeyondViewport(true).
-			WithFromSurface(true).
-			WithClip(clip).
-			Do(ctx)
+		res, err := cdp.Call(ctx, t, page.CaptureScreenshot, page.CaptureScreenshotParams{
+			Format:                page.CaptureScreenshotFormatPng,
+			CaptureBeyondViewport: new(true),
+			FromSurface:           new(true),
+			Clip:                  clip,
+		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		*buf = data
-		return nil
-	})
+		return res.Data, nil
+	}
 }
 
 // blurID is the element ID injected by applyBlur for easy removal.
@@ -894,7 +882,7 @@ func applyBlur(ctx context.Context, selectors []string) error {
 		s.textContent = %q;
 		document.head.appendChild(s);
 	})()`, blurID, css)
-	return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+	return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 }
 
 // removeBlur removes the style element injected by applyBlur.
@@ -903,7 +891,7 @@ func removeBlur(ctx context.Context) error {
 		var s = document.getElementById(%q);
 		if (s) s.remove();
 	})()`, blurID)
-	return chromedp.Run(ctx, chromedp.Evaluate(js, nil))
+	return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](js))
 }
 
 // parseBlurFlags extracts --blur <selector> flags from args, returning the
@@ -926,10 +914,10 @@ func htmlThroughTool(toolName, sel string, cs *State) (string, error) {
 	if sel == "" {
 		sel = "html"
 	}
-	var outerHTML string
-	if err := chromedp.Run(cs.cdpCtx,
-		chromedp.OuterHTML(sel, &outerHTML, chromedp.ByQuery),
-	); err != nil {
+	outerHTML, err := chromedp.Run(cs.cdpCtx,
+		chromedp.OuterHTML(chromedp.CSS(sel)),
+	)
+	if err != nil {
 		return "", fmt.Errorf("%s: get html: %w", toolName, err)
 	}
 
@@ -1113,12 +1101,10 @@ func ScreenshotCompare() script.Cmd {
 			dir := cs.artifactDirFn()
 			dest := filepath.Join(dir, filename)
 			captureSel := func() ([]byte, error) {
-				var buf []byte
-				err := chromedp.Run(cs.cdpCtx,
-					chromedp.ScrollIntoView(sel, chromedp.ByQuery),
-					chromedp.Screenshot(sel, &buf, chromedp.ByQuery),
-				)
-				return buf, err
+				if err := chromedp.Do(cs.cdpCtx, chromedp.ScrollIntoView(chromedp.CSS(sel))); err != nil {
+					return nil, err
+				}
+				return chromedp.Run(cs.cdpCtx, chromedp.Screenshot(chromedp.CSS(sel)))
 			}
 
 			return func(s *script.State) (stdout, stderr string, err error) {
@@ -1281,15 +1267,13 @@ func Inject() script.Cmd {
 			}
 			src := args[0]
 			return func(s *script.State) (stdout, stderr string, err error) {
-				var id page.ScriptIdentifier
-				if err := chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					var err error
-					id, err = page.AddScriptToEvaluateOnNewDocument(src).Do(ctx)
-					return err
-				})); err != nil {
+				res, err := chromedp.Call(cs.cdpCtx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+					Source: src,
+				})
+				if err != nil {
 					return "", "", err
 				}
-				cs.injectedScripts = append(cs.injectedScripts, id)
+				cs.injectedScripts = append(cs.injectedScripts, res.Identifier)
 				return "", "", nil
 			}, nil
 		},
@@ -1318,7 +1302,9 @@ func InjectClear() script.Cmd {
 				ids := cs.injectedScripts
 				cs.injectedScripts = nil
 				for _, id := range ids {
-					if err := chromedp.Run(cs.cdpCtx, page.RemoveScriptToEvaluateOnNewDocument(id)); err != nil {
+					if _, err := chromedp.Call(cs.cdpCtx, page.RemoveScriptToEvaluateOnNewDocument, page.RemoveScriptToEvaluateOnNewDocumentParams{
+						Identifier: id,
+					}); err != nil {
 						return "", "", err
 					}
 				}
