@@ -37,7 +37,7 @@ same way every time, takes arguments, writes artifacts, and exits with a status
 a shell can branch on. Give it a shebang line and `chmod +x` and it *is* a Unix
 tool — one you can put on `$PATH`, in a pipeline, or in a Makefile.
 
-```
+```cdpscript
 #!/usr/bin/env cdpscript
 # greet - print the title of a page
 
@@ -156,7 +156,7 @@ your `PATH`.
 cdp -list-browsers
 ```
 
-```
+```text
 Brave	/Applications/Brave Browser.app/Contents/MacOS/Brave Browser		Running
 Brave	/Applications/Brave Browser.app/Contents/MacOS/Brave Browser	151.1.93.129	Installed
 Chrome Canary	/Applications/Google Chrome Canary.app/…/Google Chrome Canary	canary	Installed
@@ -174,7 +174,7 @@ This runs headless, so no window appears:
 cdp -headless -url 'data:text/html,<h1>Hi</h1>' -extract h1
 ```
 
-```
+```json
 "{\"text\":\"Hi\"}"
 ```
 
@@ -187,7 +187,7 @@ The result is a JSON string. `-extract-mode` selects what you get back —
 cdp -headless -url 'data:text/html,<h1>Title</h1><p>Body <b>text</b>.</p>' -render body
 ```
 
-```
+```markdown
 # Title
 
 Body **text**.
@@ -215,7 +215,7 @@ Now fetch it:
 churl http://localhost:8099/
 ```
 
-```
+```html
 <html><head><title>Demo</title></head><body><h1>Demo site</h1>
 <script>fetch('/api/items').then(r=>r.json()).then(d=>{
   document.body.insertAdjacentHTML('beforeend','<div id=done>'+d.count+'</div>')})</script>
@@ -237,7 +237,7 @@ lands there. `cd -` to go back.
 cdp -headless -url 'data:text/html,<h1>Hi</h1>' -screenshot 'full shot.png'
 ```
 
-```
+```text
 Screenshot saved to: shot.png (3119 bytes)
 ```
 
@@ -279,7 +279,7 @@ the script; anything else is a fixture written to disk before the run.
 
 Create `greet.txtar`:
 
-```
+```cdpscript
 -- main.cdp --
 goto data:text/html,%3Ctitle%3EGreeting%3C/title%3E%3Ch1%3EHello,%20cdp%3C/h1%3E
 wait h1
@@ -301,7 +301,7 @@ load a different page than you meant to. `%20` avoids that.
 cdpscript -headless -o . greet.txtar
 ```
 
-```
+```text
 Greeting
 Saved screenshot to greet.png (4699 bytes)
 ```
@@ -317,11 +317,11 @@ The byte count depends on your fonts and screen, so expect a different number.
 Assertions are the point of a script; a script that cannot fail is not testing
 anything. Change the expected text to something wrong:
 
-```
+```cdpscript
 assert text h1 'Goodbye, cdp'
 ```
 
-```
+```text
 cdpscript: greet.txtar:3: assert text h1 'Goodbye, cdp': assertion failed:
 text "Hello, cdp" does not contain "Goodbye, cdp"
 ```
@@ -330,7 +330,7 @@ text "Hello, cdp" does not contain "Goodbye, cdp"
 echo $?
 ```
 
-```
+```text
 3
 ```
 
@@ -348,7 +348,7 @@ becomes the script's working directory, so commands that take a filename can
 use a plain relative path. Create a second archive, `helper-demo.txtar`,
 leaving `greet.txtar` as it is:
 
-```
+```cdpscript
 -- main.cdp --
 goto data:text/html,%3Ch1%3EX%3C/h1%3E
 jsfile helper.js
@@ -362,7 +362,7 @@ document.querySelector('h1').textContent = 'patched';
 cdpscript -headless helper-demo.txtar
 ```
 
-```
+```text
 patched
 ```
 
@@ -414,7 +414,7 @@ func TestGreet(t *testing.T) {
 go test -tags cdp -p 1 -parallel 1 -run TestGreet ./...
 ```
 
-```
+```text
 ok  	tutdemo	1.842s
 ```
 
@@ -450,8 +450,8 @@ icon: circle-question
 
 # Troubleshooting
 
-Every symptom below was reproduced against this repository's tools. For bugs
-with no workaround yet, see [Known issues](/docs/known-issues).
+Every symptom below was reproduced against this repository's tools. For open
+limitations in the MCP tools, see [Known limitations](#known-limitations) below.
 
 ## A request I expected is missing from the capture
 
@@ -470,14 +470,14 @@ with and without waiting, and what each produces.
 A script's arguments split on whitespace, so a URL containing a literal space
 is cut at the space:
 
-```
+```text
 cdpscript: greet.txtar:1: goto /index.html: chrome navigation error:
 navigate to URL: Cannot navigate to invalid URL (-32000)
 ```
 
 Percent-encode the URL — `%20` for spaces, `%3C` and `%3E` for angle brackets:
 
-```
+```cdpscript
 goto data:text/html,%3Ch1%3EHello,%20cdp%3C/h1%3E
 ```
 
@@ -488,7 +488,7 @@ URL for spaces first.
 
 ## A script asserts against text that looks right but fails
 
-```
+```text
 assertion failed: text "Hello," does not contain "Hello, cdp"
 ```
 
@@ -510,7 +510,7 @@ cdpscript -headless greet.txtar; echo $?
 
 Chromium writes to stderr on startup regardless of outcome:
 
-```
+```text
 DevTools listening on ws://127.0.0.1:59062/devtools/browser/f676ffa2-…
 […:ERROR:chrome/browser/profiles/profile_attributes_storage.cc:1036] Failed to PNG encode the image.
 ```
@@ -531,7 +531,7 @@ which is what you want for a reproducible capture.
 
 ## cdp attach finds nothing
 
-```
+```text
 No attachable CDP targets found on localhost.
 Probe diagnostics:
   localhost:9222: devtools endpoint not reachable
@@ -554,7 +554,7 @@ cannot be attached to retroactively.
 cdp -headless -url '…' -js 'console.log(document.title)'
 ```
 
-```
+```text
 Executed 1 JavaScript script(s) in new Chrome instance
 null
 ```
@@ -599,10 +599,33 @@ launching a browser contend for profile directories and ports. Failures that
 appear only at full parallelism are usually this, not a regression. See
 [Testing](/docs/testing).
 
+## Known limitations
+
+### A dialog opened by a click handler blocks `click`
+
+Calling the MCP `click` tool (`cmd/cdp/mcp_tools.go`) on an element whose
+handler calls `alert`, `confirm`, or `prompt` does not return until its
+timeout, because the page is paused on the dialog.
+
+**Workaround:** trigger the click asynchronously via `evaluate` with
+`setTimeout(() => document.querySelector('#btn').click(), 0)`, then answer the
+dialog with `handle_dialog`.
+
+### `extension_console` and `extension_evaluate` fail for DevTools-only extensions
+
+`extension_console` and `extension_evaluate` (`cmd/cdp/mcp_extension_tools.go`)
+fail on an extension that declares a `devtools_page` without a background
+service worker, such as `extension/coverage`. Such an extension only has a CDP
+target (`chrome-extension://<id>/devtools.html`) while a DevTools window is
+open. An idle MV3 service worker similarly has no target until it wakes.
+
+**Workaround:** run a headed browser with DevTools open, for example with
+`--auto-open-devtools-for-tabs`. There is no workaround in headless mode.
+
 ## Next steps
 
-- [Known issues](/docs/known-issues) — open bugs and their workarounds.
 - [How cdp works](/docs/how-cdp-works) — the model behind most of these symptoms.
+- [Command reference](/docs/commands) — where each command's flags are documented.
 
 
 --- docs/cdp.html
@@ -625,7 +648,7 @@ as an interactive shell, and as MCP tools an agent can call.
 cdp -headless -url https://example.com -render body
 ```
 
-```
+```markdown
 # Example Domain
 
 This domain is for use in documentation examples without needing permission. Avoid use in operations.
@@ -649,6 +672,10 @@ mode for working out what a page needs before writing it down:
 ```bash
 cdp -shell
 ```
+
+On Unix, `Ctrl-Z` suspends the interactive shell cleanly: it restores the
+terminal to cooked mode, sends `SIGTSTP`, and waits for `SIGCONT` (`fg`)
+before re-entering raw mode and redrawing the prompt and current line buffer.
 
 **MCP.** `cdp --mcp` exposes the same operations as tools for an agent. See
 [Use cdp as an MCP server](/docs/plugins).
@@ -686,7 +713,7 @@ once:
 cdp -headless -url https://example.com -extract h1
 ```
 
-```
+```text
 "{\"text\":\"Example Domain\"}"
 ```
 
@@ -707,7 +734,7 @@ shot.png'`, not `shot.png`. This is the easy typo to make, and it fails badly:
 a bare path is read as a selector, so cdp waits the full timeout for an element
 named `shot.png` before giving up.
 
-```
+```text
 Error: [general_error] Screenshot failed: screenshot selector "shot.png": context deadline exceeded
 ```
 
@@ -727,7 +754,7 @@ That took 63 seconds against this tree and exits 1. `-timeout` bounds the wait:
 - [Capture network traffic](/docs/capturing-traffic) — recording what a page fetches.
 - [Use cdp as an MCP server](/docs/plugins) — the agent-facing surface.
 - [Command reference](/docs/commands) — `go doc ./cmd/cdp` for every flag.
-- [Known issues](/docs/known-issues) — what is broken today.
+- [Known limitations](/docs/troubleshooting#known-limitations) — current caveats and sharp edges.
 
 
 --- docs/scripting.html
@@ -776,7 +803,7 @@ A script can carry a shebang line and run as a command in its own right. The
 line lives above the first `-- file --` marker, in the txtar comment section,
 so it is part of the archive rather than something stripped before running:
 
-```
+```cdpscript
 #!/usr/bin/env cdpscript
 # greet - print the title of a page
 #
@@ -792,7 +819,7 @@ chmod +x greet.cdpscript
 ./greet.cdpscript https://example.com
 ```
 
-```
+```text
 Example Domain
 ```
 
@@ -811,7 +838,7 @@ branched on.
 To pass flags to `cdpscript` itself, use `env -S`, which splits the rest of the
 shebang line into separate arguments:
 
-```
+```text
 #!/usr/bin/env -S cdpscript -headless
 ```
 
@@ -832,7 +859,7 @@ directory, so a script run by `cdpscript` cannot `goto` an embedded HTML file.
 
 The repository's own fixtures reach a served page through `$FIXTURE_BASE_URL`:
 
-```
+```cdpscript
 -- main.cdp --
 goto $FIXTURE_BASE_URL/interaction/pages/form-submit.html
 wait '#signup-form'
@@ -855,7 +882,7 @@ not in the fixture suite.
 Scripts take positional arguments as `$ARG1`, `$ARG2`, and so on, with `$ARGC`
 holding the count, and can read environment variables:
 
-```
+```cdpscript
 # usage: search.txtar <query>
 -- main.cdp --
 goto https://example.com/search?q=$ARG1
@@ -887,11 +914,11 @@ The `cdpscripttest` command executes only the comment section. Handed a
 `main.cdp` archive it finds an empty comment, runs nothing, and prints `ok`:
 
 ```bash
-sed 's/Saved Ada/DEFINITELY WRONG/' testdata/interaction/form-submit.txtar > bogus.txtar
+sed 's/Saved Ada/DEFINITELY WRONG/' cdpscripttest/testdata/interaction/form-submit.txtar > bogus.txtar
 cdpscripttest -v bogus.txtar
 ```
 
-```
+```text
     using browser: /Applications/Brave Browser.app/…
 === bogus.txtar
 ok  bogus.txtar
@@ -1099,7 +1126,9 @@ churl --stable-timeout 60 https://slow.example.com
 ```
 
 `--wait-for-challenge` is on by default and waits out anti-bot interstitials
-such as Cloudflare's.
+such as Cloudflare's. When a default headless run gets stuck on an
+interstitial, `churl` automatically relaunches a headed browser and retries
+(unless `--remote-host` is set, since a remote browser cannot be relaunched).
 
 ## Proxies
 
@@ -1276,7 +1305,7 @@ This will show:
 Every proxy failure exits `1` and prints the same line on stderr, whatever the
 cause:
 
-```
+```text
 Error: Failed to navigate to the requested URL.
 ```
 
@@ -1501,7 +1530,7 @@ assuming `@latest` picked up the branch tip.
 
 For local development against a checkout, a `replace` is normal:
 
-```
+```text
 replace github.com/tmc/cdp => ../cdp
 ```
 
@@ -1745,9 +1774,11 @@ Every dynamic element — a timestamp, a generated id, a live counter, a relativ
 temptation is to raise `--threshold` until the test goes green. That also
 raises it past the regressions you were trying to catch.
 
-`--blur <selector>` replaces the element's text with a fixed placeholder and
-applies a mild CSS blur before capture, so the content produces identical
-pixels across runs while still showing that it was present. The flag repeats:
+`--blur <selector>` injects a 10px CSS blur filter on matching elements for the
+capture and removes it afterwards, making dynamic text unreadable while
+preserving its visual presence. Keep a small `--threshold` to tolerate the
+minor pixel differences that remain between different blurred strings. The flag
+repeats:
 
 ```text
 screenshot-compare --blur '.badge' --blur '[class*="time"]' --threshold 5 main main.png
@@ -1760,9 +1791,11 @@ screenshot-compare --blur '.badge, td, [class*="status"], [class*="time"], [clas
 	--threshold 12 'main, [role="main"], body' table.png
 ```
 
-A threshold that high is a signal the mask is incomplete. When a comparison
-fails, the runner writes the current capture next to the baseline as
-`<name>.fail.png` — open both before changing any number.
+A threshold that high is a signal the mask is incomplete. Every comparison
+writes `<base>.current.png` (and `<base>.diff.png` when pixels differ) next to
+the baseline; when the diff exceeds the threshold, it also writes
+`<filename>.fail.png` (for example, `main.png.fail.png`) — open both before
+changing any number.
 
 Two flags exist for exactly this diagnosis:
 
@@ -1784,7 +1817,8 @@ Baselines live in the artifact directory, which is resolved in this order:
    `testdata/interaction/viewport.txtar` → `testdata/interaction/artifacts/viewport/`
 4. `t.ArtifactDir()`
 
-Environment variables take precedence over their flag counterparts.
+Environment variables take precedence over their flag counterparts. If
+`-cdp-report-dir` is set, it overrides this artifact root for the run.
 
 ```bash
 CDPSCRIPTTEST_ARTIFACTS=./out go test -tags cdp -p 1 -parallel 1 ./...
@@ -1960,9 +1994,12 @@ if err != nil {
 }
 
 res, err := cdpscripttest.RunFiles(t.Context(), eng, files, cdpscripttest.RunOptions{
-	BaseURL:     srv.URL,
-	ArtifactDir: artifacts,
-	EmitReport:  true,
+	BaseURL: srv.URL,
+	Report: &report.Options{
+		Dir:      artifacts,
+		HTML:     true,
+		Combined: true,
+	},
 	OnResult: func(sr cdpscripttest.ScriptResult) {
 		if sr.Err != nil {
 			t.Errorf("%s: %v", sr.File, sr.Err)
@@ -1975,7 +2012,11 @@ if err != nil {
 t.Logf("%d passed, %d failed", res.Passed(), res.Failed())
 ```
 
-`RunOptions` also carries `AllocatorOpts` (defaulting to headless) and `Env`.
+`RunOptions` also carries `ArtifactDir`, `AllocatorOpts` (defaulting to
+headless), and `Env`. Setting `Report` (from
+`github.com/tmc/cdp/cdpscripttest/report`) gives each script its own
+subdirectory under `Report.Dir/<name>/` and optionally writes combined
+`index.md` / `index.html` reports.
 `ExpandGlobs` accepts several patterns and handles `...`-style recursion, which
 plain `filepath.Glob` — what `Test` uses — does not.
 
@@ -2052,20 +2093,37 @@ command log and the artifacts it produced — which turns a failing run into
 something a person, or an agent, can read without rerunning it.
 
 ```go
-cdpscripttest.GenerateReport(reportPath, name, archive.Comment, log)
+import (
+	"github.com/tmc/cdp/cdpscripttest"
+	"github.com/tmc/cdp/cdpscripttest/report"
+)
+
+scripts, err := cdpscripttest.ReportManifest(files)
+if err != nil {
+	t.Fatal(err)
+}
+w, err := report.NewWriter(report.Options{
+	Dir:      reportDir,
+	HTML:     true,
+	Combined: true,
+}, scripts)
+if err != nil {
+	t.Fatal(err)
+}
+defer w.Close()
 ```
 
 The command log is what `Engine.Execute` writes to its `io.Writer`, so capture
 it in a `strings.Builder` rather than discarding it.
 
-## Combined reports
+## Combined and per-script reports
 
-For a suite, one merged report beats a directory of files:
+`report.NewWriter` takes the full script manifest up front and writes an
+initial `index.md` (and `index.html` when `HTML: true`) listing every overview
+script as pending. As each script finishes, call `Update`:
 
 ```go
-w, err := cdpscripttest.NewCombinedReportWriter(combinedPath, names, sources)
-...
-w.Update(cdpscripttest.ScriptReport{
+err = w.Update(report.Script{
 	Name:        name,
 	Source:      archive.Comment,
 	Log:         log,
@@ -2074,13 +2132,16 @@ w.Update(cdpscripttest.ScriptReport{
 })
 ```
 
-`Update` is called per script as it finishes, so a run that crashes halfway
-still leaves a readable report covering what completed. `GenerateCombinedReport`
-writes them all at once when you already have the full set.
+Each `Update` writes `<ArtifactDir>/report.md` (and `report.html` when
+`HTML: true`) and refreshes the combined index, so a run that crashes halfway
+still leaves a readable report covering what completed. `report.Writer` is not
+safe for concurrent use — serialize `Update` calls when running parallel tests.
+Add `# report:detail` to a script's leading comment block to give it its own
+`report.md` while keeping it out of the combined index.
 
-For Go tests, the compatibility flags `-emit-cdp-report` and
-`-emit-cdp-report-combined` write Markdown reports into the normal artifact
-tree. For a self-contained report tree with native HTML, use:
+For Go tests, `-emit-cdp-report`, `-emit-cdp-report-html`, and
+`-emit-cdp-report-combined` write reports into the active artifact tree. To
+write a self-contained report tree with native HTML in a chosen directory, use:
 
 ```bash
 go test -p 1 -parallel 1 -tags cdp ./cdpscripttest \
@@ -2090,9 +2151,10 @@ go test -p 1 -parallel 1 -tags cdp ./cdpscripttest \
 ```
 
 This writes `index.md` and `index.html` at `./report`, with each fixture's
-`report.md`, `report.html`, and existing artifacts in `./report/<fixture>/`.
-`-cdp-report-dir` takes precedence over the usual artifact-root selection.
-`-emit-cdp-report-html` writes HTML only when `-cdp-report-dir` is set.
+`report.md`, `report.html`, and artifacts in `./report/<fixture>/`.
+`-cdp-report-dir` takes precedence over the usual artifact-root selection;
+without it, `-emit-cdp-report-html` writes HTML alongside Markdown in whatever
+artifact root is active.
 
 ## Rendering to HTML
 
@@ -2102,7 +2164,7 @@ step is required.
 
 ## What ends up in a report, and what to redact
 
-`GenerateReport` takes the script source and the execution log. It does not
+`report.Writer` takes the script source and the execution log. It does not
 serialize the environment, so a credential in `os.Environ()` does not land in a
 report merely by being there.
 
@@ -2377,10 +2439,10 @@ programming language as a side effect of maintaining a browser tool.
 
 ## What is stable and what is not
 
-The module has no tagged release. `go install …@latest` resolves to a
-pseudo-version of the default branch, so an upgrade can change behavior without
-a version number changing to warn you. Pin a specific pseudo-version if you
-depend on this in automation.
+The module is pre-v1 (currently tagged `v0.2.1`), so nothing carries a v1
+compatibility promise yet. `go install …@latest` resolves to the latest `v0.x`
+tag, and upgrades between `v0.x` releases can still change behavior. Pin a
+specific version tag or commit if you depend on this in automation.
 
 Within that, the surfaces differ in how settled they are:
 
@@ -2390,14 +2452,15 @@ Within that, the surfaces differ in how settled they are:
 - **Moving:** the MCP tool surface, including the inspection tools behind
   `-enable-inspect`. Tool names and arguments have changed and may change
   again.
-- **Known-broken in places:** see [Known issues](/docs/known-issues), which
-  lists open bugs with workarounds rather than pretending they are fixed.
+- **Known limitations:** see
+  [Known limitations](/docs/troubleshooting#known-limitations), which lists
+  open limitations and workarounds.
 
 Most Go packages are `internal/` precisely so that no stability guarantee is
 needed. The exceptions are deliberate: `cdpscript` and `cdpscripttest` are
 importable because running and testing scripts from another module is the
-point. They are still pre-1.0 — pin a pseudo-version rather than tracking the
-branch. See [Adopting cdpscripttest](/docs/cdpscripttest/adopting) for what the
+point. They are still pre-1.0 — pin a specific version tag or commit rather
+than tracking the branch. See [Adopting cdpscripttest](/docs/cdpscripttest/adopting) for what the
 dependency pulls in.
 
 ## Documentation lives with the code
@@ -2456,7 +2519,7 @@ chrome-to-har -headless -url http://localhost:8099/ -output demo.har
 jq -r '.log.entries[] | "\(.request.method) \(.request.url) \(.response.status)"' demo.har
 ```
 
-```
+```text
 GET http://localhost:8099/ 200
 ```
 
@@ -2467,7 +2530,7 @@ fixes it:
 chrome-to-har -headless -url http://localhost:8099/ -wait-for '#done' -output demo2.har
 ```
 
-```
+```text
 GET http://localhost:8099/ 200
 GET http://localhost:8099/api/items 200
 GET http://localhost:8099/favicon.ico 404
@@ -2475,8 +2538,10 @@ GET http://localhost:8099/favicon.ico 404
 
 `-wait-for` waits for a selector; `-wait-stable` waits for the network and DOM
 to go quiet, which is what you want when you do not know a selector to wait on.
-To keep the archive to what you care about, filter it with `-urls` and `-omit`,
-or stop requests from being made at all with `-block`.
+To keep the archive to what you care about, filter entries with `-filter` (a jq
+expression), or stop requests from being made at all with `-block-enabled` and
+`-block-domain`, `-block-url`, `-block-regex`, `-block-ads`, or
+`-block-tracking`.
 
 (The fixture server used above is the one from the
 [Quickstart](/docs/quickstart).)
@@ -2488,7 +2553,7 @@ session and impossible for one that never ends. Both `chrome-to-har -stream`
 and `cdp -harl` emit one JSON object per entry as it arrives:
 
 ```bash
-chrome-to-har -url https://example.com -stream -urls 'api\.example\.com'
+chrome-to-har -url https://example.com -stream -filter 'select(.request.url | test("api\\.example\\.com"))'
 cdp -harl -harl-file session.har.jsonl
 ```
 
@@ -2619,7 +2684,7 @@ chrome-to-har -headless -diff-mode -diff-work-dir ./diffwork \
 	-url http://localhost:8099/ -capture-name base
 ```
 
-```
+```text
 Completed capture: base (ID: 20260804-185921-3ec56fb6)
 To compare with another capture, use: -compare-with <capture-id> -baseline 20260804-185921-3ec56fb6
 ```
@@ -2639,7 +2704,7 @@ flags take. `-list-captures` reports both:
 chrome-to-har -diff-work-dir ./diffwork -list-captures
 ```
 
-```
+```text
 Available captures (2):
   ID: 20260804-185924-892cd850
   Name: after
@@ -2656,9 +2721,9 @@ like. A capture stuck at `recording` with `Entries: 0` did not record anything,
 and comparing against it will fail for want of a HAR file.
 
 Recording obeys the ordinary capture flags, so `-wait-for`, `-wait-stable`,
-`-urls`, and `-block` all apply. Use them: a capture that stops before the page
-finishes loading produces a diff full of differences that are really just
-timing.
+`-filter`, and the `-block-*` flags (such as `-block-domain` and `-block-ads`)
+all apply. Use them: a capture that stops before the page finishes loading
+produces a diff full of differences that are really just timing.
 
 ## Comparing
 
@@ -2669,7 +2734,7 @@ chrome-to-har -diff-mode -diff-work-dir ./diffwork \
 	-diff-format json -diff-output report.json
 ```
 
-```
+```text
 Comparison completed successfully
 Report generated: report.json
 Summary: 0 added, 0 removed, 1 modified requests
@@ -2728,16 +2793,20 @@ capture HAR/HARL, intercept and block requests, manage cookies and storage, and
 emulate devices. Captured HAR and source-capture output is secret-redacted by
 default.
 
-The MCP tool surface is still moving: tool names and arguments have changed and
-may change again (see [How cdp works](/docs/how-cdp-works)), and most of the
-open bugs in [Known issues](/docs/known-issues) are in these tools. Pin a
-pseudo-version if an agent workflow depends on a specific tool name.
+The MCP tool surface (built on `github.com/modelcontextprotocol/go-sdk` v1.9.0;
+full tool schema in
+[`docs/mcp-tools-schema.json`](https://github.com/tmc/cdp/blob/main/docs/mcp-tools-schema.json))
+is still moving: tool names and arguments have changed and may change again (see
+[How cdp works](/docs/how-cdp-works)), and most of the open limitations in
+[Known limitations](/docs/troubleshooting#known-limitations) are in these tools.
+Pin a release tag (such as `v0.2.1`) or pseudo-version if an agent workflow
+depends on a specific tool name.
 
-The same server backs three packaging targets:
+The same server backs three packaging targets (version `0.2.1`):
 
 | Target | Format | Files |
 |---|---|---|
-| Claude Code | repo-as-plugin / marketplace | [`.claude-plugin/plugin.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/plugin.json), [`.mcp.json`](https://github.com/tmc/cdp/blob/main/.mcp.json), [`.claude-plugin/marketplace.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/marketplace.json) |
+| Claude Code | repo-as-plugin / marketplace | [`.claude-plugin/plugin.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/plugin.json), [`.claude-plugin/marketplace.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/marketplace.json) |
 | Claude Desktop | MCP bundle (`.mcpb`) | [`plugins/mcpb/`](https://github.com/tmc/cdp/blob/main/plugins/mcpb/) |
 | Codex | `config.toml` | [`plugins/codex/`](https://github.com/tmc/cdp/blob/main/plugins/codex/) |
 
@@ -2774,10 +2843,15 @@ branch. For local development, load the plugin directly from a checkout:
 claude --plugin-dir .
 ```
 
-Either way you get the `cdp` MCP server (see [`.mcp.json`](https://github.com/tmc/cdp/blob/main/.mcp.json)) and
-the browser-automation skills under [`skills/`](https://github.com/tmc/cdp/blob/main/skills). The plugin prompts
-for a "Run Chrome headless" toggle at enable time (default on); turn it off to
-watch the browser.
+Either way you get the `cdp` MCP server (declared under `mcpServers` in
+[`.claude-plugin/plugin.json`](https://github.com/tmc/cdp/blob/main/.claude-plugin/plugin.json))
+and the 7 browser-automation skills under
+[`skills/`](https://github.com/tmc/cdp/blob/main/skills):
+`capturing-network-traffic`, `capturing-page-artifacts`,
+`debugging-page-javascript`, `operating-cdp-cli`, `testing-with-cdpscripttest`,
+`working-with-shadow-dom`, and `writing-cdp-scripts`. The plugin prompts for a
+"Run Chrome headless" toggle at enable time (default on); turn it off to watch
+the browser.
 
 ## Claude Desktop
 
@@ -2785,7 +2859,7 @@ Build the MCP bundle:
 
 ```bash
 cd plugins/mcpb
-npx -y @anthropic-ai/mcpb pack .   # writes cdp-0.1.0.mcpb
+npx -y @anthropic-ai/mcpb pack .   # writes cdp-0.2.1.mcpb
 ```
 
 Open the `.mcpb` with Claude Desktop and enable it in Settings → Extensions.
@@ -2898,10 +2972,10 @@ Add both servers to `.mcp.json` for full Electron debugging:
 
 - Page navigation, screenshots, DOM interaction
 - Network interception and HAR recording
-- CSS/JS coverage for frontend code — returns nothing on pages with little or
-  no JavaScript, see [Known issues](/docs/known-issues)
+- CSS/JS coverage for frontend code — records only JavaScript that runs after
+  `start_coverage`, so reload or interact with the page after starting it
 - Extension management — does not work for DevTools-only extensions, see
-  [Known issues](/docs/known-issues)
+  [Known limitations](/docs/troubleshooting#known-limitations)
 - Sourcemap analysis for bundled frontend code
 
 ### ndp (main process)
@@ -2986,7 +3060,13 @@ subtests.
 
 ### Pure Go tests
 
-These do not require a local browser. They cover parsers, helpers, filtering, diff logic, and other in-process code.
+These do not require a local browser. They cover parsers, helpers, filtering,
+diff logic, and other in-process code — including interactive shell
+suspend/resume (`cmd/cdp/interactive_test.go`), screenshot resizing
+(`cmd/cdp/screenshot_resize_test.go`), sourcemap consumption
+(`internal/sourcemap/consumer_test.go`), terminal Markdown rendering
+(`internal/termmd/render_test.go`), and `ndp` file polling
+(`cmd/ndp/file_poller_test.go`).
 
 ```bash
 go test -short ./...
@@ -3023,17 +3103,40 @@ See [scripting.md](/docs/scripting) for writing them, and for the `cdpscripttest
 command's `-i` and `-watch` modes, which are a faster way to debug a failing
 fixture than `go test` is.
 
-### Documentation tests
+### Documentation and repository guard tests
 
-Each command has a test asserting that every flag it registers, or every
-subcommand it defines, appears in its `doc.go`. These run in-process and need
-no browser:
+In-process tests in the root package and under `cmd/` enforce documentation,
+packaging, and import boundaries without needing a browser:
 
 ```bash
+# Command doc coverage (flags and subcommands documented in doc.go)
 go test ./cmd/... -run TestDocCovers
+
+# Root repository guards (markdown links, chromedp boundary, plugin manifests)
+go test .
 ```
 
-If you add a flag, this is the test that will tell you to document it.
+The root package tests cover:
+
+- `doc_lint_test.go`:
+  - `TestMarkdownLinksAndImportPaths` verifies that relative Markdown links and
+    `github.com/tmc/cdp/...` module paths in tracked Markdown files resolve to
+    existing files or directories.
+  - `TestChromedpImportBoundary` enforces that `internal/chromedp` and upstream
+    `github.com/chromedp/chromedp` are never mixed in the same package (only
+    `cdpscripttest` and `cmd/cdpscripttest` import upstream `chromedp`).
+  - `TestChromedpNoGoGenerate` ensures vendored `internal/chromedp/kb` and
+    `internal/chromedp/device` do not retain external `//go:generate`
+    directives.
+- `plugin_manifest_test.go`:
+  - `TestPluginManifests` verifies that Claude Code
+    (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`), Claude
+    Desktop (`plugins/mcpb/manifest.json`), and Codex
+    (`plugins/codex/config.toml`) agree on name and version, pass only flags
+    defined by `cmd/cdp`, and do not reintroduce a root `.mcp.json`.
+
+If you add a flag, a doc link, or a plugin manifest change, these tests catch
+drift immediately.
 
 ## Running Specific Tests
 
@@ -3198,7 +3301,7 @@ network and works against the version you have checked out.
 
 | Command | Reference | Covers |
 | --- | --- | --- |
-| `cdp` | `go doc ./cmd/cdp` | Automation, capture, extraction, MCP, the interactive shell |
+| `cdp` | `go doc ./cmd/cdp` | Automation, capture, extraction, MCP, interactive shell (including `Ctrl-Z` suspend/resume on Unix) |
 | `chrome-to-har` | `go doc ./cmd/chrome-to-har` | HAR capture, filtering, blocking, waiting, differential capture |
 | `churl` | `go doc ./cmd/churl` | Fetching, output formats, WebSockets (recursion and mirroring are not implemented) |
 | `chdb` | `go doc ./cmd/chdb` | Page debugging: breakpoints, DOM, network, heap, tracing |
@@ -3225,9 +3328,10 @@ ndp help
 
 ## How this stays accurate
 
-Each command has a test that enumerates the flags the command actually
-registers — by walking the source for flag registrations, or the command tree
-for the cobra commands — and fails if any is absent from its `doc.go`:
+The main CLI commands (`cdp`, `chrome-to-har`, `churl`, `cdpscript`, `chdb`,
+and `ndp`) each have a test that enumerates the flags or subcommands they
+register — by walking the source for flag registrations, or the command tree
+for the cobra commands — and fails if any is absent from `doc.go`:
 
 ```bash
 go test ./cmd/... -run TestDocCovers
@@ -3252,143 +3356,13 @@ reference, including the txtar layout and the full command list, is in
   as expected.
 
 
---- docs/known-issues.html
-
----
-title: Known issues
-description: Open bugs and current limitations across the cdp tools, with workarounds where they exist.
-icon: triangle-exclamation
----
-
-# Known issues
-
-Open bugs across the repository, currently all in the MCP tools.
-
-## Resolved Issues
-
-### click/type_text/hover/focus/press_key timeout units ambiguous
-
-Resolved by `interactionCtx`: timeout values from 1 through 60 are seconds;
-values greater than 60 are treated as milliseconds. This preserves the
-documented seconds API while handling common agent inputs such as `5000` for
-5 seconds.
-
-**Observed**: 2026-04-05. `click(selector: "a[href='/explore']", timeout: 5000)` hung for 6+ minutes on github.com.
-
-**Files**: `cmd/cdp/mcp_tools.go`, `cmd/cdp/mcp_click_test.go`
-
-### Extensions domain pipe requirement for list/install/uninstall
-
-CDP Extensions-domain methods still require `--remote-debugging-pipe` and
-`--enable-unsafe-extension-debugging`, but the MCP extension tools no longer
-depend on that path for the common operations. `list_extensions`,
-`install_extension`, and `uninstall_extension` now fall back through
-`chrome.developerPrivate` or service-worker targets when the Extensions domain
-is unavailable over a remote-debugging port.
-
-**Files**: `cmd/cdp/mcp_extension_tools.go`
-
-### `-auto-discover=false` made cdp do nothing
-
-With `-auto-discover=false` and no `-chrome-path` or `-remote-host`, every
-action was a silent no-op: auto-discovery was what normally filled in
-`chromePath` or `remoteHost`, and the block implementing `-js`, `-render`,
-`-extract`, and `-har` was guarded on one of them being set.
-
-cdp now resolves an installed executable through `discovery.FindBestBrowser`
-and launches it fresh, and exits 3 with `No browser executable found` when
-there is none. Verified: `cdp -headless -auto-discover=false -url
-https://example.com -js 'document.title'` prints `Example Domain`.
-
-**Files**: `cmd/cdp/main.go`, `cmd/cdp/main_test.go`
-(`TestCDP_AutoDiscoverDisabledRunsAction`)
-
-### `-har` was discarded when cdp attached to a running browser
-
-`cdp -url … -har out.har` printed `Recording network traffic to:`, exited 0,
-and wrote no file whenever auto-discovery found a browser already listening on
-the debug port. The save was guarded on `recorder != nil`, but `-har-mode`
-defaults to `enhanced`, which populates `enhancedRecorder` and leaves
-`recorder` nil.
-
-Both modes now save on both paths. Verified against a browser confirmed
-listening: the default enhanced mode writes the file and reports `Recorded 1
-network requests`.
-
-**Files**: `cmd/cdp/main.go` (`saveHAR`), `cmd/cdp/main_test.go`
-(`TestCDP_RemoteEnhancedHARWritesFile`)
-
-### Differential capture did not record or compare
-
-`-diff-mode` registered a capture and returned without launching a browser, so
-nothing completed it and `-compare-with` had no HAR to read. The recording step
-exited 0 throughout, so a pipeline never noticed.
-
-Recording now goes through the normal HAR path into the differential working
-directory and calls `CompleteCapture`. Verified: two captures of the same page
-into one `-diff-work-dir` both reached `Status: completed` with `Entries: 1`,
-and the comparison wrote a report — `0 added, 0 removed, 1 modified requests`.
-
-**Files**: `cmd/chrome-to-har/main.go`, `internal/differential/controller.go`
-(`TestCaptureDifferentialCompletesCapture`)
-
-### churl accepted mirroring flags and ignored them
-
-`churl -r`, `-m`, `-l`, `-np`, and `-P` parsed into fields nothing read, so
-churl printed a single page and exited 0 while the mirror directory stayed
-empty.
-
-churl now defines none of those flags: it fetches one page per run and an
-attempt to mirror fails as a usage error, exiting 2. Verified: `churl -r
-https://example.com` prints `flag provided but not defined: -r` and exits 2.
-
-**Files**: `cmd/churl/main.go`, `cmd/churl/main_test.go`
-(`TestChurl_MirrorFlagsRejected`)
-
-## Active Issues
-
-### 1. click can hang on elements that trigger navigation
-
-**Symptom**: `click` on a link that navigates the page may hang if the navigation changes the DOM before chromedp's click action completes. The element becomes stale mid-action.
-
-**Workaround**: Use `evaluate` with `document.querySelector('a').click()` for navigation-triggering clicks, or use `navigate` directly if the URL is known.
-
-**Files**: the `click` tool in `cmd/cdp/mcp_tools.go`
-
-### 2. Coverage snapshot on minimal-JS pages returns empty
-
-**Symptom**: `get_coverage` after `start_coverage` on server-rendered pages (e.g., Hacker News) returns 0 files because there's little/no JS to profile.
-
-**Not a bug**: V8 coverage only tracks JavaScript execution.
-
-**Observed**: 2026-04-05 on news.ycombinator.com.
-
-### 3. extension_console/extension_evaluate fail for devtools-only extensions
-
-**Symptom**: "no target found for extension" when calling `extension_console` or `extension_evaluate` on a DevTools panel extension (such as `extension/coverage`).
-
-**Root cause**: DevTools-only extensions (with `devtools_page` but no `background` service worker) don't create CDP-visible targets. There's no `chrome-extension://` target to attach to.
-
-**Workaround**: Run a headed browser and open DevTools; the extension's target exists only while a DevTools window is open. The error now says so when the extension is installed but has no target.
-
-**Observed**: 2026-04-05, A998 extension test. Extension ID agmhhbefggjmejggmflmppmacnbmhnne.
-
-## Next steps
-
-- [Troubleshooting](/docs/troubleshooting) — symptoms that have a workaround today.
-- [How cdp works](/docs/how-cdp-works) — which surfaces are settled and which
-  are still moving.
-- [Command reference](/docs/commands) — the documented behavior these deviate
-  from.
-
-
---- README.html
+--- index.html
 
 # cdp
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/tmc/cdp.svg)](https://pkg.go.dev/github.com/tmc/cdp)
 
-`cdp` is a Go module for Chrome DevTools Protocol automation. It includes a live browser CLI, a txtar script runner, and a Go test harness for repeatable browser workflows.
+`cdp` is a Go module (Go 1.26+) for Chrome DevTools Protocol automation. It includes a live browser CLI, an MCP server, a txtar script runner, and a Go test harness for repeatable browser workflows.
 
 The browser-automation stack has three primary layers:
 
@@ -3396,43 +3370,23 @@ The browser-automation stack has three primary layers:
 - `cdpscript`: executable txtar scripts that turn browser interactions into Unix-style tools.
 - `cdpscripttest`: `rsc.io/script`-style browser fixtures for Go tests, including a bridge that runs real `cdpscript` archives.
 
-For MCP actions tied to an inspected page, see [browser observations and actions](docs/browser-observations.md).
-
-## Commands
-
-- `chrome-to-har`: focused HAR capture CLI
-- `cdp`: the main Chrome/CDP CLI
-- `churl`: browser-backed fetch and page extraction
-- `chdb`: Chrome-focused debugger workflow
-- `ndp`: Node/V8 debugger workflow
-- `cdpscript`: run CDP scripts
-- `cdpscripttest`: test CDP scripts
+Additional CLIs in this module: `chrome-to-har` (focused HAR and differential capture), `churl` (browser-backed fetch and page extraction), `chdb` (Chrome debugger), and `ndp` (Node/V8 debugger).
 
 ## Install
 
-The module requires Go 1.26 or newer.
-
-Install the broad CDP CLI:
-
 ```bash
 go install github.com/tmc/cdp/cmd/cdp@latest
-```
-
-Install individual tools:
-
-```bash
+go install github.com/tmc/cdp/cmd/cdpscript@latest
+go install github.com/tmc/cdp/cmd/cdpscripttest@latest
 go install github.com/tmc/cdp/cmd/chrome-to-har@latest
-go install github.com/tmc/cdp/cmd/cdp@latest
 go install github.com/tmc/cdp/cmd/churl@latest
 go install github.com/tmc/cdp/cmd/chdb@latest
 go install github.com/tmc/cdp/cmd/ndp@latest
-go install github.com/tmc/cdp/cmd/cdpscript@latest
-go install github.com/tmc/cdp/cmd/cdpscripttest@latest
 ```
 
 ## Quick Start
 
-Attach to a browser the user is already using:
+Attach to a running browser and operate interactively or evaluate JS:
 
 ```bash
 cdp attach --port 9222
@@ -3440,7 +3394,7 @@ cdp --remote-host localhost --remote-port 9222 --tab <target-id> --shell
 cdp --remote-host localhost --remote-port 9222 --tab <target-id> --await --format json --js 'document.title'
 ```
 
-Run a repeatable browser script:
+Run a repeatable `cdpscript` txtar archive:
 
 ```bash
 cdpscript script.txtar
@@ -3448,14 +3402,7 @@ cdpscript --tab <target-id> --port 9222 script.txtar
 cdp run --tab <target-id> --port 9222 script.txtar
 ```
 
-Test browser behavior from Go:
-
-```go
-e := cdpscripttest.NewEngine()
-cdpscripttest.Test(t, e, allocCtx, "http://localhost:8080", "testdata/*.txt", nil)
-```
-
-For `cdpscript`-format txtars, use `cdpscripttest.RunCDPScript` so tests run the same runtime used by `cdpscript` and `cdp run`.
+Test browser behavior from Go with `cdpscripttest.RunCDPScript` (runs the same runtime as `cdpscript` and `cdp run`):
 
 ```go
 err := cdpscripttest.RunCDPScript(ctx, "testdata/login.txtar", cdpscripttest.CDPScriptRunOptions{
@@ -3464,185 +3411,59 @@ err := cdpscripttest.RunCDPScript(ctx, "testdata/login.txtar", cdpscripttest.CDP
 })
 ```
 
-Capture network activity with `chrome-to-har`:
+Capture HARs, fetch JS-rendered pages, or attach to Node:
 
 ```bash
-go install github.com/tmc/cdp/cmd/chrome-to-har@latest
 chrome-to-har --url https://example.com --output out.har
-```
-
-Use `--shell` when you want to browse interactively while recording:
-
-```bash
-cdp --url https://example.com --har out.har --shell
-```
-
-Evaluate JavaScript in a page:
-
-```bash
-cdp --headless --url https://example.com --js 'document.title'
-```
-
-Fetch a page with browser execution:
-
-```bash
-churl https://example.com
-```
-
-Attach to a Node inspector target:
-
-```bash
-ndp node attach 9229
-```
-
-## Common Tasks
-
-Capture authenticated browser traffic with an existing profile:
-
-```bash
-chrome-to-har --profile "Default" \
-  --url https://app.example.com \
-  --wait-for '#app-root' \
-  --output app.har
-```
-
-Render a JavaScript-heavy page to text:
-
-```bash
 churl --output-format=text --wait-for ".loaded" https://example.com
-```
-
-Take a screenshot or extract content from a page:
-
-```bash
-cdp --url https://example.com --screenshot 'full page.png'
-cdp --url https://example.com --extract 'h1'
-cdp --url https://example.com --render body
-```
-
-Connect to an existing Chrome instance:
-
-```bash
-cdp attach --port 9222
-cdp --remote-host localhost --remote-port 9222 --tab <tab-id> --js 'document.title'
-```
-
-Connect to a remote browser:
-
-```bash
-cdp --remote-host 10.0.0.5 --remote-port 9222 --list-tabs
-churl --remote-host 10.0.0.5 --remote-port 9222 https://example.com
-```
-
-Use `ndp` against a Node inspector:
-
-```bash
-node --inspect=9229 app.js
 ndp node attach 9229
 ```
 
-Run and test CDP scripts:
+## Reference
+
+Use `go doc` and `<cmd> --help` as the authoritative reference for flags and APIs:
 
 ```bash
-cdpscript login.txtar
-cdpscripttest --url http://localhost:8090 testdata/login.txt
+go doc github.com/tmc/cdp/cmd/cdp
+go doc github.com/tmc/cdp/cdpscript
+go doc github.com/tmc/cdp/cdpscripttest
+cdp --help
 ```
-
-## What `chrome-to-har` Does
-
-`chrome-to-har` is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, profile-based browsing, or differential capture that compares two runs of the same page.
-
-## What `cdp` Does
-
-The main `cdp` command is the broader general-purpose entry point. It goes beyond `chrome-to-har` and can:
-
-- connect to Chrome or Chromium locally or remotely
-- navigate, evaluate JavaScript, and extract page state
-- record HAR output and stream HARL JSONL capture data to a file, or to
-  stdout when `--harl-file -` is explicit
-- inject extra capture logic for traffic CDP does not expose directly, including gRPC-Web streams and WebRTC SDP, DataChannel, and ICE candidates (under `--full-capture`, select the WebRTC streams with `--webrtc-capture`, e.g. `--webrtc-capture=sdp,datachannel` (default), `=all`, or `=none`)
-- run in interactive and MCP-oriented modes
-
-## What `churl` Does
-
-`churl` is a browser-powered fetch tool for pages that need JavaScript execution. It is useful for:
-
-- SPA-aware page fetches
-- extracting rendered HTML or text
-- saving HAR alongside fetch output
-- scripted page interaction
-
-## What `ndp` and `chdb` Do
-
-`ndp` focuses on Node/V8 debugging flows. `chdb` focuses on Chrome-oriented debugging flows. Both are still evolving, but they are intended to expose debugger-oriented workflows rather than generic browser automation.
-
-## Automation Stack
-
-`cdp` is generalized browser scripting — the live operator surface. Use it when you need to attach to an existing browser, inspect tabs, observe with screenshots, act with coordinates or element refs, capture HAR/PDF/screenshots, or fall back to raw CDP.
-
-`cdpscript` is Unix-like tooling for browser operations — the durable automation surface. Scripts are txtar archives with `main.cdp`, optional embedded helper files, argv via `ARG1..ARGN`/`ARGC`, environment variables, output artifacts, and distinct exit codes for usage and assertion failures. A script with a `#!/usr/bin/env cdpscript` line and the executable bit is a command in its own right — its comment section becomes `--help` text:
-
-```bash
-chmod +x greet.cdpscript
-./greet.cdpscript https://example.com
-```
-
-`cdpscripttest` is Go-native browser testing — the testing surface. It runs local browser fixtures, screenshot comparisons, network/WebRTC tests, and real `cdpscript` archives under `go test`. Fixtures should avoid third-party network dependencies; authenticated site workflows should live as explicitly live-only examples.
 
 ## Stability and Compatibility
 
-The module is pre-v1, so nothing here carries a v1 compatibility promise yet. The three surfaces are not equally settled, and the script DSL is deliberately the most stable of them.
+The module is pre-v1 (tagged `v0.x` releases), so nothing carries a v1 compatibility promise yet. The three surfaces are not equally settled:
 
-**Script DSL** (`main.cdp` commands, exit codes). Treated as a contract. Command names and argument order do not change meaning, a renamed command keeps its old name as an alias, and new behavior arrives as optional flags. Scripts written today are expected to keep running. `cdpscripttest` canonical names are hyphenated (`navigate`, `wait-visible`) and also register the shell spellings (`goto`, `wait`) as aliases; both are kept working.
+- **Script DSL** (`main.cdp` commands, exit codes): treated as a contract. Command names and argument order do not change meaning; renamed commands keep aliases and new behavior arrives as optional flags.
+- **Go API** (`cdpscript`, `cdpscripttest`): stable in shape, not frozen. Exported options taking types from `internal/` may be removed outright; other deprecations are marked in godoc for at least one release.
+- **MCP tool set** (`cdp --mcp`): least stable; tool names, schemas, and result shapes follow host needs and may change without notice. Pin a version tag or commit if you depend on a specific schema.
 
-**Go API** (`cdpscript`, `cdpscripttest`). Stable in shape, not frozen. The engine types, the `Execute` methods, and the option constructors are unlikely to move; options are added over time. An exported option taking a type from an `internal/` package may be removed outright, since no code outside this module can call it. Other deprecations are marked in godoc for at least one release before removal.
-
-**MCP tool set** (`cdp --mcp`). The least stable surface. Tool names, input schemas, and result shapes follow what the hosts need and may change without notice. Pin a commit if you depend on a specific schema.
-
-The screen recorder, the WebRTC shim, and screenshot-comparison thresholds are test-harness machinery and track the browser behavior they wrap, even where their Go API is exported. Baseline images and pixel thresholds are not a compatibility contract.
+Test-harness helpers (screen recorder, WebRTC shim, screenshot-comparison thresholds) track browser behavior rather than a compatibility contract.
 
 ## Trust Model
 
-`cdp` drives a real browser with the privileges of the user who starts it. It is not a sandbox.
+`cdp` drives a real browser with the caller's user privileges — it is not a sandbox.
 
-**On the command line and in `.cdp` scripts, the operator is the author.** `js`/`jsfile`/`eval` run arbitrary JavaScript in the page, `goto` reaches any URL the host can reach including `file://` and localhost, and `screenshot`/`pdf`/`har`/`download-dir` write where they are pointed — absolute paths verbatim, relative paths under `-output-dir`, unconfined either way. That is the intended power of a browser automation tool. A `.cdp` script is not a shell: the engine registers only its own commands, not `rsc.io/script`'s defaults, so there is no `exec`, `rm`, or `cp`.
+- **CLI and `.cdp` scripts**: `js`/`jsfile`/`eval` execute arbitrary JavaScript in the page, `goto` reaches any host-reachable URL (`file://`, localhost), and output paths are unconfined. A `.cdp` script is not a shell (`exec`/`rm`/`cp` are not registered).
+- **Under `--mcp`**: the caller is an agent. `evaluate` and `raw_cdp` expose page JS and raw CDP, `upload_file` reads host paths, and `run_cdpscript` exposes the server's environment via `${NAME}`. Run `cdp --mcp` with an environment and working directory you would hand to the client.
+- **Redaction**: captures redact headers, query params, bodies, WebSocket frames, and saved sources by default unless `--no-scrub` is set. Text over 512 KiB passes through unscrubbed, and scrubbing applies to captured artifacts rather than tool results (`get_cookies`, `save_state`).
 
-**Under `--mcp` the author changes.** The caller is an agent, and everything above reaches it. Three tools are stronger than "run JavaScript in a page": `evaluate` and `raw_cdp` expose the full page-JS and CDP surfaces, `upload_file` reads any absolute path on the host and can hand it to a page the same agent navigated to, and `run_cdpscript` runs agent-supplied script text with the server's own environment — credentials included — exposed as `${NAME}`. Tool and context names are validated so `define_tool` and `push_context` stay inside their directories, but artifact paths are not confined. Run the server with an environment and working directory you would hand to whatever is on the other end.
-
-**Captures are redacted by default** — request headers and query parameters, request and response bodies, WebSocket frames, and saved sources, unless `--no-scrub` is set. Text over 512 KiB passes through unscrubbed (a deliberate trade for capture speed on large bundles), and scrubbing covers captured artifacts rather than tool results: `get_cookies` returns cookie values as they are, and `save_state` writes them to disk in cleartext.
-
-Full statement: `go doc github.com/tmc/cdp/cmd/cdp`, section "Trust model".
+Full statement: `go doc github.com/tmc/cdp/cmd/cdp` (section "Trust model").
 
 ## Documentation
 
-Each command documents its own flags and subcommands, checked by a test:
-
-```bash
-go doc ./cmd/cdp
-go doc ./cmd/churl
-go doc ./cmd/chrome-to-har
-```
-
-The guides live in [docs/](docs/index.md), which opens with an "I want to…"
-table covering every page. The usual entry points:
+The guides live in [docs/](docs/index.md), which opens with an "I want to…" table covering every page:
 
 - [Quickstart](docs/quickstart.md) — install and see a tool work
-- [Tutorial: your first script](docs/tutorial-first-script.md) — build a
-  script, make it fail, run it as a Go test
-- [How cdp works](docs/how-cdp-works.md) — why there are several commands, and
-  what is stable
-- [Troubleshooting](docs/troubleshooting.md) — when something goes wrong
-
-For command-level help, use:
-
-```bash
-cdp --help
-churl --help
-chdb --help
-ndp --help
-cdpscript --help
-cdpscripttest --help
-```
+- [Tutorial: your first script](docs/tutorial-first-script.md) — build a script, make it fail, run it as a Go test
+- [How cdp works](docs/how-cdp-works.md) — why there are several commands, and what is stable
+- [Troubleshooting](docs/troubleshooting.md) — diagnose common failures and known limitations
+- [Command reference](docs/commands.md) — where each command's flags are documented
+- [Browser observations and actions](docs/browser-observations.md) — MCP observations, element refs, and actions
+- [Plugins](docs/plugins.md) — Claude Code, Claude Desktop (MCPB), and Codex plugin setup
+- [Testing](docs/testing.md) — test tiers, browser requirements, and fixture guidelines
+- [churl](docs/churl.md) — browser-backed fetch, anti-bot retries, remote Chrome, and proxies
+- [Differential capture](docs/differential-capture.md) — HAR baseline capture and diff reports
 
 
 --- docs/browser-observations.html

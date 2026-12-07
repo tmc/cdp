@@ -47,10 +47,9 @@
 ## Reference
 
 - [Command reference](docs/commands.html): Where every command's flags and subcommands are documented, and how that documentation is kept in sync with the code.
-- [Known issues](docs/known-issues.html): Open bugs and current limitations across the cdp tools, with workarounds where they exist.
 
 ## Other
 
-- [cdp](README.html): ![Go Reference](https://pkg.go.dev/github.com/tmc/cdp)
+- [cdp](index.html): [](https://pkg.go.dev/github.com/tmc/cdp)
 - [Browser observations and actions](docs/browser-observations.html): Use browser_observe and browser_act when an action must refer to the page state you inspected. Both are MCP tools provided by cdp.
 - [Internal chromedp runtime](internal/chromedp/README.html): This directory carries the runtime sources and embedded JavaScript from chromedp v0.16.0 (commit 7963c203ed5458147d27dc39a5c06d2b12e81664). The upstream...

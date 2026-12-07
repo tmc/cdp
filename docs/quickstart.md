@@ -27,7 +27,7 @@ your `PATH`.
 cdp -list-browsers
 ```
 
-```
+```text
 Brave	/Applications/Brave Browser.app/Contents/MacOS/Brave Browser		Running
 Brave	/Applications/Brave Browser.app/Contents/MacOS/Brave Browser	151.1.93.129	Installed
 Chrome Canary	/Applications/Google Chrome Canary.app/…/Google Chrome Canary	canary	Installed
@@ -45,7 +45,7 @@ This runs headless, so no window appears:
 cdp -headless -url 'data:text/html,<h1>Hi</h1>' -extract h1
 ```
 
-```
+```json
 "{\"text\":\"Hi\"}"
 ```
 
@@ -58,7 +58,7 @@ The result is a JSON string. `-extract-mode` selects what you get back —
 cdp -headless -url 'data:text/html,<h1>Title</h1><p>Body <b>text</b>.</p>' -render body
 ```
 
-```
+```markdown
 # Title
 
 Body **text**.
@@ -86,7 +86,7 @@ Now fetch it:
 churl http://localhost:8099/
 ```
 
-```
+```html
 <html><head><title>Demo</title></head><body><h1>Demo site</h1>
 <script>fetch('/api/items').then(r=>r.json()).then(d=>{
   document.body.insertAdjacentHTML('beforeend','<div id=done>'+d.count+'</div>')})</script>
@@ -108,7 +108,7 @@ lands there. `cd -` to go back.
 cdp -headless -url 'data:text/html,<h1>Hi</h1>' -screenshot 'full shot.png'
 ```
 
-```
+```text
 Screenshot saved to: shot.png (3119 bytes)
 ```
 

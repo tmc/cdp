@@ -70,10 +70,10 @@ Add both servers to `.mcp.json` for full Electron debugging:
 
 - Page navigation, screenshots, DOM interaction
 - Network interception and HAR recording
-- CSS/JS coverage for frontend code — returns nothing on pages with little or
-  no JavaScript, see [Known issues](/docs/known-issues)
+- CSS/JS coverage for frontend code — records only JavaScript that runs after
+  `start_coverage`, so reload or interact with the page after starting it
 - Extension management — does not work for DevTools-only extensions, see
-  [Known issues](/docs/known-issues)
+  [Known limitations](/docs/troubleshooting#known-limitations)
 - Sourcemap analysis for bundled frontend code
 
 ### ndp (main process)

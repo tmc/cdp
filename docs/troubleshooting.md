@@ -6,8 +6,8 @@ icon: circle-question
 
 # Troubleshooting
 
-Every symptom below was reproduced against this repository's tools. For bugs
-with no workaround yet, see [Known issues](/docs/known-issues).
+Every symptom below was reproduced against this repository's tools. For open
+limitations in the MCP tools, see [Known limitations](#known-limitations) below.
 
 ## A request I expected is missing from the capture
 
@@ -26,14 +26,14 @@ with and without waiting, and what each produces.
 A script's arguments split on whitespace, so a URL containing a literal space
 is cut at the space:
 
-```
+```text
 cdpscript: greet.txtar:1: goto /index.html: chrome navigation error:
 navigate to URL: Cannot navigate to invalid URL (-32000)
 ```
 
 Percent-encode the URL — `%20` for spaces, `%3C` and `%3E` for angle brackets:
 
-```
+```cdpscript
 goto data:text/html,%3Ch1%3EHello,%20cdp%3C/h1%3E
 ```
 
@@ -44,7 +44,7 @@ URL for spaces first.
 
 ## A script asserts against text that looks right but fails
 
-```
+```text
 assertion failed: text "Hello," does not contain "Hello, cdp"
 ```
 
@@ -66,7 +66,7 @@ cdpscript -headless greet.txtar; echo $?
 
 Chromium writes to stderr on startup regardless of outcome:
 
-```
+```text
 DevTools listening on ws://127.0.0.1:59062/devtools/browser/f676ffa2-…
 […:ERROR:chrome/browser/profiles/profile_attributes_storage.cc:1036] Failed to PNG encode the image.
 ```
@@ -87,7 +87,7 @@ which is what you want for a reproducible capture.
 
 ## cdp attach finds nothing
 
-```
+```text
 No attachable CDP targets found on localhost.
 Probe diagnostics:
   localhost:9222: devtools endpoint not reachable
@@ -110,7 +110,7 @@ cannot be attached to retroactively.
 cdp -headless -url '…' -js 'console.log(document.title)'
 ```
 
-```
+```text
 Executed 1 JavaScript script(s) in new Chrome instance
 null
 ```
@@ -155,7 +155,30 @@ launching a browser contend for profile directories and ports. Failures that
 appear only at full parallelism are usually this, not a regression. See
 [Testing](/docs/testing).
 
+## Known limitations
+
+### A dialog opened by a click handler blocks `click`
+
+Calling the MCP `click` tool (`cmd/cdp/mcp_tools.go`) on an element whose
+handler calls `alert`, `confirm`, or `prompt` does not return until its
+timeout, because the page is paused on the dialog.
+
+**Workaround:** trigger the click asynchronously via `evaluate` with
+`setTimeout(() => document.querySelector('#btn').click(), 0)`, then answer the
+dialog with `handle_dialog`.
+
+### `extension_console` and `extension_evaluate` fail for DevTools-only extensions
+
+`extension_console` and `extension_evaluate` (`cmd/cdp/mcp_extension_tools.go`)
+fail on an extension that declares a `devtools_page` without a background
+service worker, such as `extension/coverage`. Such an extension only has a CDP
+target (`chrome-extension://<id>/devtools.html`) while a DevTools window is
+open. An idle MV3 service worker similarly has no target until it wakes.
+
+**Workaround:** run a headed browser with DevTools open, for example with
+`--auto-open-devtools-for-tabs`. There is no workaround in headless mode.
+
 ## Next steps
 
-- [Known issues](/docs/known-issues) — open bugs and their workarounds.
 - [How cdp works](/docs/how-cdp-works) — the model behind most of these symptoms.
+- [Command reference](/docs/commands) — where each command's flags are documented.

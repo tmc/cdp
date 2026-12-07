@@ -124,7 +124,7 @@ This will show:
 Every proxy failure exits `1` and prints the same line on stderr, whatever the
 cause:
 
-```
+```text
 Error: Failed to navigate to the requested URL.
 ```
 

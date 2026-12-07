@@ -22,7 +22,7 @@ chrome-to-har -headless -diff-mode -diff-work-dir ./diffwork \
 	-url http://localhost:8099/ -capture-name base
 ```
 
-```
+```text
 Completed capture: base (ID: 20260804-185921-3ec56fb6)
 To compare with another capture, use: -compare-with <capture-id> -baseline 20260804-185921-3ec56fb6
 ```
@@ -42,7 +42,7 @@ flags take. `-list-captures` reports both:
 chrome-to-har -diff-work-dir ./diffwork -list-captures
 ```
 
-```
+```text
 Available captures (2):
   ID: 20260804-185924-892cd850
   Name: after
@@ -59,9 +59,9 @@ like. A capture stuck at `recording` with `Entries: 0` did not record anything,
 and comparing against it will fail for want of a HAR file.
 
 Recording obeys the ordinary capture flags, so `-wait-for`, `-wait-stable`,
-`-urls`, and `-block` all apply. Use them: a capture that stops before the page
-finishes loading produces a diff full of differences that are really just
-timing.
+`-filter`, and the `-block-*` flags (such as `-block-domain` and `-block-ads`)
+all apply. Use them: a capture that stops before the page finishes loading
+produces a diff full of differences that are really just timing.
 
 ## Comparing
 
@@ -72,7 +72,7 @@ chrome-to-har -diff-mode -diff-work-dir ./diffwork \
 	-diff-format json -diff-output report.json
 ```
 
-```
+```text
 Comparison completed successfully
 Report generated: report.json
 Summary: 0 added, 0 removed, 1 modified requests

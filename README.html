@@ -5,13 +5,14 @@
     <!-- Font Awesome Free 7.2.0 by Fonticons, Inc. (https://fontawesome.com), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>README</title>
+    <title>cdp</title>
     
-<meta name="description" content="![Go Reference](https://pkg.go.dev/github.com/tmc/cdp)">
 
-<meta property="og:title" content="README">
-<meta property="og:description" content="![Go Reference](https://pkg.go.dev/github.com/tmc/cdp)">
-<meta property="og:type" content="article">
+<meta name="description" content="[](https://pkg.go.dev/github.com/tmc/cdp)">
+
+<meta property="og:title" content="cdp">
+<meta property="og:description" content="[](https://pkg.go.dev/github.com/tmc/cdp)">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="cdp">
 
 
@@ -28,6 +29,9 @@
             var t = localStorage.getItem('md2html:theme');
             if (t === 'light' || t === 'dark') {
                 document.documentElement.dataset.theme = t;
+            }
+            if (localStorage.getItem('md2html:width') === 'wide') {
+                document.documentElement.dataset.width = 'wide';
             }
         } catch (e) {
             
@@ -189,6 +193,7 @@
         font-feature-settings: "kern", "liga";
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+        overflow-x: clip;
     }
 
     ::selection {
@@ -208,8 +213,12 @@
         padding: 3.5rem 2rem 6rem;
     }
 
+    :root[data-width="wide"] .page {
+        max-width: 100%;
+    }
+
     @media (max-width: 767px) {
-        .page { padding: 2rem 1.25rem 4rem; }
+        .page { padding: 3.25rem 1.25rem 4rem; }
     }
 
      
@@ -333,6 +342,33 @@
         border-top-right-radius: 0;
     }
 
+     
+    .md-code-title {
+        padding: 0.4rem 1.1rem;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .md-code-title:first-child {
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .md-code-title a {
+        color: inherit;
+    }
+
+    .md-code-title ~ pre,
+    .md-code-title ~ * pre {
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+
     pre {
         margin: 1.4rem 0;
         padding: 1rem 1.1rem;
@@ -415,6 +451,16 @@
     th:first-child, td:first-child { padding-left: 0; }
     th:last-child, td:last-child { padding-right: 0; }
     tbody tr:last-child td { border-bottom: 0; }
+    th code { white-space: nowrap; }
+    td code { overflow-wrap: anywhere; }
+
+    table::-webkit-scrollbar { height: 10px; }
+    table::-webkit-scrollbar-track { background: transparent; }
+    table::-webkit-scrollbar-thumb {
+        background: var(--line-strong);
+        border: 3px solid var(--bg);
+        border-radius: 999px;
+    }
 
     ul, ol {
         padding-left: 1.4rem;
@@ -483,6 +529,7 @@
 
      
     .mermaid {
+        position: relative;
         max-width: 100%;
         overflow-x: auto;
         margin: 1.5rem 0;
@@ -492,10 +539,50 @@
         background: var(--surface);
     }
 
-     
     .mermaid svg {
         display: block;
+        max-width: 100%;
+        height: auto;
         margin: 0 auto;
+    }
+
+    .mermaid.is-expanded svg {
+        max-width: none;
+    }
+
+     
+    :root:not([data-width="wide"]) .page .mermaid.is-expanded {
+        width: clamp(100%, calc(var(--mermaid-width, 100vw) + 2.5rem + 2px), calc(100vw - 3rem));
+        max-width: none;
+        margin-left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .mermaid-zoom {
+        position: sticky;
+        left: 0;
+        right: 0;
+        display: block;
+        margin: -0.65rem -0.65rem 0.5rem auto;
+        padding: 0.2rem 0.55rem;
+        font-family: var(--font-sans);
+        font-size: 0.72rem;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        opacity: 0.8;
+        transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        z-index: 1;
+    }
+
+    .mermaid-zoom:hover,
+    .mermaid-zoom:focus-visible {
+        opacity: 1;
+        color: var(--text-1);
+        border-color: var(--line-strong);
     }
 
      
@@ -526,9 +613,37 @@
         top: 0;
         right: 0;
         display: flex;
-        gap: 0.75rem;
+        align-items: center;
+        gap: 0.5rem;
         padding: 0.75rem 1rem;
         z-index: 1000;
+    }
+
+     
+    .width-toggle {
+        display: none;
+        align-items: center;
+        padding: 0.2rem 0.6rem;
+        font-family: var(--font-sans);
+        font-size: 0.72rem;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        box-shadow: var(--shadow-1);
+        cursor: pointer;
+    }
+
+    .width-toggle:hover,
+    .width-toggle:focus-visible {
+        color: var(--text-1);
+        border-color: var(--line-strong);
+    }
+
+    @media (min-width: 960px) {
+        .width-toggle { display: inline-flex; }
     }
 
      
@@ -587,6 +702,24 @@
         cursor: pointer;
     }
 
+    .version-selector select[hidden],
+    .version-list-link[hidden] {
+        display: none;
+    }
+
+    .version-banner {
+        padding: 0.5rem 1rem;
+        background: var(--surface);
+        color: var(--text-1);
+        border-bottom: 1px solid var(--line);
+        font-size: 0.875rem;
+        text-align: center;
+    }
+
+    .version-banner[hidden] {
+        display: none;
+    }
+
      
     ::view-transition-old(root),
     ::view-transition-new(root) {
@@ -616,7 +749,7 @@
         :root { --bg: #fff; --text-1: #000; --text-2: #333; }
 
         .top-nav, .sidebar, .sidebar-toc, .header-bar, .page-nav,
-        .skip-link, .copy-btn, .heading-anchor, .search-trigger {
+        .skip-link, .copy-btn, .mermaid-zoom, .heading-anchor, .search-trigger {
             display: none !important;
         }
 
@@ -909,6 +1042,7 @@
 /* LiteralNumberOct */ :root:not([data-theme="light"]) .chroma .mo { color: #a5d6ff }
 /* Operator */ :root:not([data-theme="light"]) .chroma .o { color: #ff7b72; font-weight: bold }
 /* OperatorWord */ :root:not([data-theme="light"]) .chroma .ow { color: #ff7b72; font-weight: bold }
+/* OperatorReserved */ :root:not([data-theme="light"]) .chroma .or { color: #ff7b72; font-weight: bold }
 /* Comment */ :root:not([data-theme="light"]) .chroma .c { color: #8b949e; font-style: italic }
 /* CommentHashbang */ :root:not([data-theme="light"]) .chroma .ch { color: #8b949e; font-style: italic }
 /* CommentMultiline */ :root:not([data-theme="light"]) .chroma .cm { color: #8b949e; font-style: italic }
@@ -987,6 +1121,7 @@
 /* LiteralNumberOct */ :root[data-theme="dark"] .chroma .mo { color: #a5d6ff }
 /* Operator */ :root[data-theme="dark"] .chroma .o { color: #ff7b72; font-weight: bold }
 /* OperatorWord */ :root[data-theme="dark"] .chroma .ow { color: #ff7b72; font-weight: bold }
+/* OperatorReserved */ :root[data-theme="dark"] .chroma .or { color: #ff7b72; font-weight: bold }
 /* Comment */ :root[data-theme="dark"] .chroma .c { color: #8b949e; font-style: italic }
 /* CommentHashbang */ :root[data-theme="dark"] .chroma .ch { color: #8b949e; font-style: italic }
 /* CommentMultiline */ :root[data-theme="dark"] .chroma .cm { color: #8b949e; font-style: italic }
@@ -1013,7 +1148,7 @@
 /* LineLink */ :root:not([data-theme="dark"]) .chroma .lnlinks { outline: none; text-decoration: none; color: inherit }
 /* LineTableTD */ :root:not([data-theme="dark"]) .chroma .lntd { vertical-align: top; padding: 0; margin: 0; border: 0; }
 /* LineTable */ :root:not([data-theme="dark"]) .chroma .lntable { border-spacing: 0; padding: 0; margin: 0; border: 0; }
-/* LineHighlight */ :root:not([data-theme="dark"]) .chroma .hl { background-color: #e5e5e5 }
+/* LineHighlight */ :root:not([data-theme="dark"]) .chroma .hl { background-color: #dedede }
 /* LineNumbersTable */ :root:not([data-theme="dark"]) .chroma .lnt { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* LineNumbers */ :root:not([data-theme="dark"]) .chroma .ln { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* Line */ :root:not([data-theme="dark"]) .chroma .line { display: flex; }
@@ -1065,6 +1200,7 @@
 /* LiteralNumberOct */ :root:not([data-theme="dark"]) .chroma .mo { color: #0550ae }
 /* Operator */ :root:not([data-theme="dark"]) .chroma .o { color: #0550ae }
 /* OperatorWord */ :root:not([data-theme="dark"]) .chroma .ow { color: #0550ae }
+/* OperatorReserved */ :root:not([data-theme="dark"]) .chroma .or { color: #0550ae }
 /* Punctuation */ :root:not([data-theme="dark"]) .chroma .p { color: #1f2328 }
 /* Comment */ :root:not([data-theme="dark"]) .chroma .c { color: #57606a }
 /* CommentHashbang */ :root:not([data-theme="dark"]) .chroma .ch { color: #57606a }
@@ -1086,7 +1222,7 @@
 /* LineLink */ :root[data-theme="light"] .chroma .lnlinks { outline: none; text-decoration: none; color: inherit }
 /* LineTableTD */ :root[data-theme="light"] .chroma .lntd { vertical-align: top; padding: 0; margin: 0; border: 0; }
 /* LineTable */ :root[data-theme="light"] .chroma .lntable { border-spacing: 0; padding: 0; margin: 0; border: 0; }
-/* LineHighlight */ :root[data-theme="light"] .chroma .hl { background-color: #e5e5e5 }
+/* LineHighlight */ :root[data-theme="light"] .chroma .hl { background-color: #dedede }
 /* LineNumbersTable */ :root[data-theme="light"] .chroma .lnt { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* LineNumbers */ :root[data-theme="light"] .chroma .ln { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* Line */ :root[data-theme="light"] .chroma .line { display: flex; }
@@ -1138,6 +1274,7 @@
 /* LiteralNumberOct */ :root[data-theme="light"] .chroma .mo { color: #0550ae }
 /* Operator */ :root[data-theme="light"] .chroma .o { color: #0550ae }
 /* OperatorWord */ :root[data-theme="light"] .chroma .ow { color: #0550ae }
+/* OperatorReserved */ :root[data-theme="light"] .chroma .or { color: #0550ae }
 /* Punctuation */ :root[data-theme="light"] .chroma .p { color: #1f2328 }
 /* Comment */ :root[data-theme="light"] .chroma .c { color: #57606a }
 /* CommentHashbang */ :root[data-theme="light"] .chroma .ch { color: #57606a }
@@ -1855,8 +1992,13 @@
 
         
         
+
+
     </div>
 </nav>
+
+
+
 
 
     
@@ -2176,16 +2318,6 @@
     </li>
   
 
-  
-    <li class="nav-item level-1">
-      <a href="docs/known-issues.html">
-        <span class="nav-icon" data-icon="triangle-exclamation" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z"/></svg></span>
-        Known issues
-      </a>
-      
-    </li>
-  
-
 </ul>
 
     
@@ -2204,219 +2336,100 @@
             
 <h1 id="cdp">cdp</h1>
 <p><a href="https://pkg.go.dev/github.com/tmc/cdp"><img src="https://pkg.go.dev/badge/github.com/tmc/cdp.svg" alt="Go Reference" /></a></p>
-<p><code>cdp</code> is a Go module for Chrome DevTools Protocol automation. It includes a live browser CLI, a txtar script runner, and a Go test harness for repeatable browser workflows.</p>
+<p><code>cdp</code> is a Go module (Go 1.26+) for Chrome DevTools Protocol automation. It includes a live browser CLI, an MCP server, a txtar script runner, and a Go test harness for repeatable browser workflows.</p>
 <p>The browser-automation stack has three primary layers:</p>
 <ul>
 <li><code>cmd/cdp</code>: live CDP operation, MCP tools, browser attach, screenshots, HAR, raw CDP, and page artifacts.</li>
 <li><code>cdpscript</code>: executable txtar scripts that turn browser interactions into Unix-style tools.</li>
 <li><code>cdpscripttest</code>: <code>rsc.io/script</code>-style browser fixtures for Go tests, including a bridge that runs real <code>cdpscript</code> archives.</li>
 </ul>
-<p>For MCP actions tied to an inspected page, see <a href="docs/browser-observations.html">browser observations and actions</a>.</p>
-<h2 id="commands">Commands</h2>
-<ul>
-<li><code>chrome-to-har</code>: focused HAR capture CLI</li>
-<li><code>cdp</code>: the main Chrome/CDP CLI</li>
-<li><code>churl</code>: browser-backed fetch and page extraction</li>
-<li><code>chdb</code>: Chrome-focused debugger workflow</li>
-<li><code>ndp</code>: Node/V8 debugger workflow</li>
-<li><code>cdpscript</code>: run CDP scripts</li>
-<li><code>cdpscripttest</code>: test CDP scripts</li>
-</ul>
+<p>Additional CLIs in this module: <code>chrome-to-har</code> (focused HAR and differential capture), <code>churl</code> (browser-backed fetch and page extraction), <code>chdb</code> (Chrome debugger), and <code>ndp</code> (Node/V8 debugger).</p>
 <h2 id="install">Install</h2>
-<p>The module requires Go 1.26 or newer.</p>
-<p>Install the broad CDP CLI:</p>
 <div class="md-code" data-language="Bash">
 <span class="md-code-lang" aria-hidden="true">Bash</span>
 <pre class="chroma"><code><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdp@latest
-</span></span></code></pre></div>
-<p>Install individual tools:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/chrome-to-har@latest
-</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdp@latest
+</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdpscript@latest
+</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdpscripttest@latest
+</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/chrome-to-har@latest
 </span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/churl@latest
 </span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/chdb@latest
 </span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/ndp@latest
-</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdpscript@latest
-</span></span><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/cdpscripttest@latest
 </span></span></code></pre></div>
 <h2 id="quick-start">Quick Start</h2>
-<p>Attach to a browser the user is already using:</p>
+<p>Attach to a running browser and operate interactively or evaluate JS:</p>
 <div class="md-code" data-language="Bash">
 <span class="md-code-lang" aria-hidden="true">Bash</span>
 <pre class="chroma"><code><span class="line"><span class="cl">cdp attach --port <span class="m">9222</span>
 </span></span><span class="line"><span class="cl">cdp --remote-host localhost --remote-port <span class="m">9222</span> --tab &lt;target-id&gt; --shell
 </span></span><span class="line"><span class="cl">cdp --remote-host localhost --remote-port <span class="m">9222</span> --tab &lt;target-id&gt; --await --format json --js <span class="s1">&#39;document.title&#39;</span>
 </span></span></code></pre></div>
-<p>Run a repeatable browser script:</p>
+<p>Run a repeatable <code>cdpscript</code> txtar archive:</p>
 <div class="md-code" data-language="Bash">
 <span class="md-code-lang" aria-hidden="true">Bash</span>
 <pre class="chroma"><code><span class="line"><span class="cl">cdpscript script.txtar
 </span></span><span class="line"><span class="cl">cdpscript --tab &lt;target-id&gt; --port <span class="m">9222</span> script.txtar
 </span></span><span class="line"><span class="cl">cdp run --tab &lt;target-id&gt; --port <span class="m">9222</span> script.txtar
 </span></span></code></pre></div>
-<p>Test browser behavior from Go:</p>
-<div class="md-code" data-language="Go">
-<span class="md-code-lang" aria-hidden="true">Go</span>
-<pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">e</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">cdpscripttest</span><span class="p">.</span><span class="nf">NewEngine</span><span class="p">()</span><span class="w">
-</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="nx">cdpscripttest</span><span class="p">.</span><span class="nf">Test</span><span class="p">(</span><span class="nx">t</span><span class="p">,</span><span class="w"> </span><span class="nx">e</span><span class="p">,</span><span class="w"> </span><span class="nx">allocCtx</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;http://localhost:8080&#34;</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;testdata/*.txt&#34;</span><span class="p">,</span><span class="w"> </span><span class="kc">nil</span><span class="p">)</span><span class="w">
-</span></span></span></code></pre></div>
-<p>For <code>cdpscript</code>-format txtars, use <code>cdpscripttest.RunCDPScript</code> so tests run the same runtime used by <code>cdpscript</code> and <code>cdp run</code>.</p>
+<p>Test browser behavior from Go with <code>cdpscripttest.RunCDPScript</code> (runs the same runtime as <code>cdpscript</code> and <code>cdp run</code>):</p>
 <div class="md-code" data-language="Go">
 <span class="md-code-lang" aria-hidden="true">Go</span>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">cdpscripttest</span><span class="p">.</span><span class="nf">RunCDPScript</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">&#34;testdata/login.txtar&#34;</span><span class="p">,</span><span class="w"> </span><span class="nx">cdpscripttest</span><span class="p">.</span><span class="nx">CDPScriptRunOptions</span><span class="p">{</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">	</span><span class="nx">Headless</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">	</span><span class="nx">Env</span><span class="p">:</span><span class="w">      </span><span class="p">[]</span><span class="kt">string</span><span class="p">{</span><span class="s">&#34;BASE_URL=http://localhost:8080&#34;</span><span class="p">},</span><span class="w">
-</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="p">})</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="p">})</span><span class="w">
 </span></span></span></code></pre></div>
-<p>Capture network activity with <code>chrome-to-har</code>:</p>
+<p>Capture HARs, fetch JS-rendered pages, or attach to Node:</p>
 <div class="md-code" data-language="Bash">
 <span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">go install github.com/tmc/cdp/cmd/chrome-to-har@latest
-</span></span><span class="line"><span class="cl">chrome-to-har --url https://example.com --output out.har
-</span></span></code></pre></div>
-<p>Use <code>--shell</code> when you want to browse interactively while recording:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp --url https://example.com --har out.har --shell
-</span></span></code></pre></div>
-<p>Evaluate JavaScript in a page:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp --headless --url https://example.com --js <span class="s1">&#39;document.title&#39;</span>
-</span></span></code></pre></div>
-<p>Fetch a page with browser execution:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">churl https://example.com
-</span></span></code></pre></div>
-<p>Attach to a Node inspector target:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">ndp node attach <span class="m">9229</span>
-</span></span></code></pre></div>
-<h2 id="common-tasks">Common Tasks</h2>
-<p>Capture authenticated browser traffic with an existing profile:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">chrome-to-har --profile <span class="s2">&#34;Default&#34;</span> <span class="se">\
-</span></span></span><span class="line"><span class="cl"><span class="se"></span>  --url https://app.example.com <span class="se">\
-</span></span></span><span class="line"><span class="cl"><span class="se"></span>  --wait-for <span class="s1">&#39;#app-root&#39;</span> <span class="se">\
-</span></span></span><span class="line"><span class="cl"><span class="se"></span>  --output app.har
-</span></span></code></pre></div>
-<p>Render a JavaScript-heavy page to text:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">churl --output-format<span class="o">=</span>text --wait-for <span class="s2">&#34;.loaded&#34;</span> https://example.com
-</span></span></code></pre></div>
-<p>Take a screenshot or extract content from a page:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp --url https://example.com --screenshot <span class="s1">&#39;full page.png&#39;</span>
-</span></span><span class="line"><span class="cl">cdp --url https://example.com --extract <span class="s1">&#39;h1&#39;</span>
-</span></span><span class="line"><span class="cl">cdp --url https://example.com --render body
-</span></span></code></pre></div>
-<p>Connect to an existing Chrome instance:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp attach --port <span class="m">9222</span>
-</span></span><span class="line"><span class="cl">cdp --remote-host localhost --remote-port <span class="m">9222</span> --tab &lt;tab-id&gt; --js <span class="s1">&#39;document.title&#39;</span>
-</span></span></code></pre></div>
-<p>Connect to a remote browser:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp --remote-host 10.0.0.5 --remote-port <span class="m">9222</span> --list-tabs
-</span></span><span class="line"><span class="cl">churl --remote-host 10.0.0.5 --remote-port <span class="m">9222</span> https://example.com
-</span></span></code></pre></div>
-<p>Use <code>ndp</code> against a Node inspector:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">node --inspect<span class="o">=</span><span class="m">9229</span> app.js
+<pre class="chroma"><code><span class="line"><span class="cl">chrome-to-har --url https://example.com --output out.har
+</span></span><span class="line"><span class="cl">churl --output-format<span class="o">=</span>text --wait-for <span class="s2">&#34;.loaded&#34;</span> https://example.com
 </span></span><span class="line"><span class="cl">ndp node attach <span class="m">9229</span>
 </span></span></code></pre></div>
-<p>Run and test CDP scripts:</p>
+<h2 id="reference">Reference</h2>
+<p>Use <code>go doc</code> and <code>&lt;cmd&gt; --help</code> as the authoritative reference for flags and APIs:</p>
 <div class="md-code" data-language="Bash">
 <span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdpscript login.txtar
-</span></span><span class="line"><span class="cl">cdpscripttest --url http://localhost:8090 testdata/login.txt
+<pre class="chroma"><code><span class="line"><span class="cl">go doc github.com/tmc/cdp/cmd/cdp
+</span></span><span class="line"><span class="cl">go doc github.com/tmc/cdp/cdpscript
+</span></span><span class="line"><span class="cl">go doc github.com/tmc/cdp/cdpscripttest
+</span></span><span class="line"><span class="cl">cdp --help
 </span></span></code></pre></div>
-<h2 id="what-chrome-to-har-does">What <code>chrome-to-har</code> Does</h2>
-<p><code>chrome-to-har</code> is the focused capture entry point. It is useful when you want HAR output, streaming entry logs, profile-based browsing, or differential capture that compares two runs of the same page.</p>
-<h2 id="what-cdp-does">What <code>cdp</code> Does</h2>
-<p>The main <code>cdp</code> command is the broader general-purpose entry point. It goes beyond <code>chrome-to-har</code> and can:</p>
-<ul>
-<li>connect to Chrome or Chromium locally or remotely</li>
-<li>navigate, evaluate JavaScript, and extract page state</li>
-<li>record HAR output and stream HARL JSONL capture data to a file, or to
-stdout when <code>--harl-file -</code> is explicit</li>
-<li>inject extra capture logic for traffic CDP does not expose directly, including gRPC-Web streams and WebRTC SDP, DataChannel, and ICE candidates (under <code>--full-capture</code>, select the WebRTC streams with <code>--webrtc-capture</code>, e.g. <code>--webrtc-capture=sdp,datachannel</code> (default), <code>=all</code>, or <code>=none</code>)</li>
-<li>run in interactive and MCP-oriented modes</li>
-</ul>
-<h2 id="what-churl-does">What <code>churl</code> Does</h2>
-<p><code>churl</code> is a browser-powered fetch tool for pages that need JavaScript execution. It is useful for:</p>
-<ul>
-<li>SPA-aware page fetches</li>
-<li>extracting rendered HTML or text</li>
-<li>saving HAR alongside fetch output</li>
-<li>scripted page interaction</li>
-</ul>
-<h2 id="what-ndp-and-chdb-do">What <code>ndp</code> and <code>chdb</code> Do</h2>
-<p><code>ndp</code> focuses on Node/V8 debugging flows. <code>chdb</code> focuses on Chrome-oriented debugging flows. Both are still evolving, but they are intended to expose debugger-oriented workflows rather than generic browser automation.</p>
-<h2 id="automation-stack">Automation Stack</h2>
-<p><code>cdp</code> is generalized browser scripting — the live operator surface. Use it when you need to attach to an existing browser, inspect tabs, observe with screenshots, act with coordinates or element refs, capture HAR/PDF/screenshots, or fall back to raw CDP.</p>
-<p><code>cdpscript</code> is Unix-like tooling for browser operations — the durable automation surface. Scripts are txtar archives with <code>main.cdp</code>, optional embedded helper files, argv via <code>ARG1..ARGN</code>/<code>ARGC</code>, environment variables, output artifacts, and distinct exit codes for usage and assertion failures. A script with a <code>#!/usr/bin/env cdpscript</code> line and the executable bit is a command in its own right — its comment section becomes <code>--help</code> text:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">chmod +x greet.cdpscript
-</span></span><span class="line"><span class="cl">./greet.cdpscript https://example.com
-</span></span></code></pre></div>
-<p><code>cdpscripttest</code> is Go-native browser testing — the testing surface. It runs local browser fixtures, screenshot comparisons, network/WebRTC tests, and real <code>cdpscript</code> archives under <code>go test</code>. Fixtures should avoid third-party network dependencies; authenticated site workflows should live as explicitly live-only examples.</p>
 <h2 id="stability-and-compatibility">Stability and Compatibility</h2>
-<p>The module is pre-v1, so nothing here carries a v1 compatibility promise yet. The three surfaces are not equally settled, and the script DSL is deliberately the most stable of them.</p>
-<p><strong>Script DSL</strong> (<code>main.cdp</code> commands, exit codes). Treated as a contract. Command names and argument order do not change meaning, a renamed command keeps its old name as an alias, and new behavior arrives as optional flags. Scripts written today are expected to keep running. <code>cdpscripttest</code> canonical names are hyphenated (<code>navigate</code>, <code>wait-visible</code>) and also register the shell spellings (<code>goto</code>, <code>wait</code>) as aliases; both are kept working.</p>
-<p><strong>Go API</strong> (<code>cdpscript</code>, <code>cdpscripttest</code>). Stable in shape, not frozen. The engine types, the <code>Execute</code> methods, and the option constructors are unlikely to move; options are added over time. An exported option taking a type from an <code>internal/</code> package may be removed outright, since no code outside this module can call it. Other deprecations are marked in godoc for at least one release before removal.</p>
-<p><strong>MCP tool set</strong> (<code>cdp --mcp</code>). The least stable surface. Tool names, input schemas, and result shapes follow what the hosts need and may change without notice. Pin a commit if you depend on a specific schema.</p>
-<p>The screen recorder, the WebRTC shim, and screenshot-comparison thresholds are test-harness machinery and track the browser behavior they wrap, even where their Go API is exported. Baseline images and pixel thresholds are not a compatibility contract.</p>
+<p>The module is pre-v1 (tagged <code>v0.x</code> releases), so nothing carries a v1 compatibility promise yet. The three surfaces are not equally settled:</p>
+<ul>
+<li><strong>Script DSL</strong> (<code>main.cdp</code> commands, exit codes): treated as a contract. Command names and argument order do not change meaning; renamed commands keep aliases and new behavior arrives as optional flags.</li>
+<li><strong>Go API</strong> (<code>cdpscript</code>, <code>cdpscripttest</code>): stable in shape, not frozen. Exported options taking types from <code>internal/</code> may be removed outright; other deprecations are marked in godoc for at least one release.</li>
+<li><strong>MCP tool set</strong> (<code>cdp --mcp</code>): least stable; tool names, schemas, and result shapes follow host needs and may change without notice. Pin a version tag or commit if you depend on a specific schema.</li>
+</ul>
+<p>Test-harness helpers (screen recorder, WebRTC shim, screenshot-comparison thresholds) track browser behavior rather than a compatibility contract.</p>
 <h2 id="trust-model">Trust Model</h2>
-<p><code>cdp</code> drives a real browser with the privileges of the user who starts it. It is not a sandbox.</p>
-<p><strong>On the command line and in <code>.cdp</code> scripts, the operator is the author.</strong> <code>js</code>/<code>jsfile</code>/<code>eval</code> run arbitrary JavaScript in the page, <code>goto</code> reaches any URL the host can reach including <code>file://</code> and localhost, and <code>screenshot</code>/<code>pdf</code>/<code>har</code>/<code>download-dir</code> write where they are pointed — absolute paths verbatim, relative paths under <code>-output-dir</code>, unconfined either way. That is the intended power of a browser automation tool. A <code>.cdp</code> script is not a shell: the engine registers only its own commands, not <code>rsc.io/script</code>&rsquo;s defaults, so there is no <code>exec</code>, <code>rm</code>, or <code>cp</code>.</p>
-<p><strong>Under <code>--mcp</code> the author changes.</strong> The caller is an agent, and everything above reaches it. Three tools are stronger than &ldquo;run JavaScript in a page&rdquo;: <code>evaluate</code> and <code>raw_cdp</code> expose the full page-JS and CDP surfaces, <code>upload_file</code> reads any absolute path on the host and can hand it to a page the same agent navigated to, and <code>run_cdpscript</code> runs agent-supplied script text with the server&rsquo;s own environment — credentials included — exposed as <code>${NAME}</code>. Tool and context names are validated so <code>define_tool</code> and <code>push_context</code> stay inside their directories, but artifact paths are not confined. Run the server with an environment and working directory you would hand to whatever is on the other end.</p>
-<p><strong>Captures are redacted by default</strong> — request headers and query parameters, request and response bodies, WebSocket frames, and saved sources, unless <code>--no-scrub</code> is set. Text over 512 KiB passes through unscrubbed (a deliberate trade for capture speed on large bundles), and scrubbing covers captured artifacts rather than tool results: <code>get_cookies</code> returns cookie values as they are, and <code>save_state</code> writes them to disk in cleartext.</p>
-<p>Full statement: <code>go doc github.com/tmc/cdp/cmd/cdp</code>, section &ldquo;Trust model&rdquo;.</p>
+<p><code>cdp</code> drives a real browser with the caller&rsquo;s user privileges — it is not a sandbox.</p>
+<ul>
+<li><strong>CLI and <code>.cdp</code> scripts</strong>: <code>js</code>/<code>jsfile</code>/<code>eval</code> execute arbitrary JavaScript in the page, <code>goto</code> reaches any host-reachable URL (<code>file://</code>, localhost), and output paths are unconfined. A <code>.cdp</code> script is not a shell (<code>exec</code>/<code>rm</code>/<code>cp</code> are not registered).</li>
+<li><strong>Under <code>--mcp</code></strong>: the caller is an agent. <code>evaluate</code> and <code>raw_cdp</code> expose page JS and raw CDP, <code>upload_file</code> reads host paths, and <code>run_cdpscript</code> exposes the server&rsquo;s environment via <code>${NAME}</code>. Run <code>cdp --mcp</code> with an environment and working directory you would hand to the client.</li>
+<li><strong>Redaction</strong>: captures redact headers, query params, bodies, WebSocket frames, and saved sources by default unless <code>--no-scrub</code> is set. Text over 512 KiB passes through unscrubbed, and scrubbing applies to captured artifacts rather than tool results (<code>get_cookies</code>, <code>save_state</code>).</li>
+</ul>
+<p>Full statement: <code>go doc github.com/tmc/cdp/cmd/cdp</code> (section &ldquo;Trust model&rdquo;).</p>
 <h2 id="documentation">Documentation</h2>
-<p>Each command documents its own flags and subcommands, checked by a test:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">go doc ./cmd/cdp
-</span></span><span class="line"><span class="cl">go doc ./cmd/churl
-</span></span><span class="line"><span class="cl">go doc ./cmd/chrome-to-har
-</span></span></code></pre></div>
-<p>The guides live in <a href="docs/index.html">docs/</a>, which opens with an &ldquo;I want to…&rdquo;
-table covering every page. The usual entry points:</p>
+<p>The guides live in <a href="docs/index.html">docs/</a>, which opens with an &ldquo;I want to…&rdquo; table covering every page:</p>
 <ul>
 <li><a href="docs/quickstart.html">Quickstart</a> — install and see a tool work</li>
-<li><a href="docs/tutorial-first-script.html">Tutorial: your first script</a> — build a
-script, make it fail, run it as a Go test</li>
-<li><a href="docs/how-cdp-works.html">How cdp works</a> — why there are several commands, and
-what is stable</li>
-<li><a href="docs/troubleshooting.html">Troubleshooting</a> — when something goes wrong</li>
+<li><a href="docs/tutorial-first-script.html">Tutorial: your first script</a> — build a script, make it fail, run it as a Go test</li>
+<li><a href="docs/how-cdp-works.html">How cdp works</a> — why there are several commands, and what is stable</li>
+<li><a href="docs/troubleshooting.html">Troubleshooting</a> — diagnose common failures and known limitations</li>
+<li><a href="docs/commands.html">Command reference</a> — where each command&rsquo;s flags are documented</li>
+<li><a href="docs/browser-observations.html">Browser observations and actions</a> — MCP observations, element refs, and actions</li>
+<li><a href="docs/plugins.html">Plugins</a> — Claude Code, Claude Desktop (MCPB), and Codex plugin setup</li>
+<li><a href="docs/testing.html">Testing</a> — test tiers, browser requirements, and fixture guidelines</li>
+<li><a href="docs/churl.html">churl</a> — browser-backed fetch, anti-bot retries, remote Chrome, and proxies</li>
+<li><a href="docs/differential-capture.html">Differential capture</a> — HAR baseline capture and diff reports</li>
 </ul>
-<p>For command-level help, use:</p>
-<div class="md-code" data-language="Bash">
-<span class="md-code-lang" aria-hidden="true">Bash</span>
-<pre class="chroma"><code><span class="line"><span class="cl">cdp --help
-</span></span><span class="line"><span class="cl">churl --help
-</span></span><span class="line"><span class="cl">chdb --help
-</span></span><span class="line"><span class="cl">ndp --help
-</span></span><span class="line"><span class="cl">cdpscript --help
-</span></span><span class="line"><span class="cl">cdpscripttest --help
-</span></span></code></pre></div>
 
 
             
 
 <footer class="page-footer">
-    <div class="last-updated">Last updated: 2026-09-23</div>
+    <div class="last-updated">Last updated: 2026-12-06</div>
     
 </footer>
 
@@ -2471,64 +2484,208 @@ what is stable</li>
                 return; 
             }
 
-            const forced = document.documentElement.dataset.theme;
-            const isDarkMode = forced ? forced === 'dark' :
-                window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            function initMermaid() {
+                const forced = document.documentElement.dataset.theme;
+                const isDarkMode = forced ? forced === 'dark' :
+                    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
-            
-            
-            
-            const styles = getComputedStyle(document.documentElement);
-            const v = name => styles.getPropertyValue(name).trim();
-
-            mermaid.initialize({
-                startOnLoad: false,
-                theme: 'base',
-                securityLevel: 'loose',
-                themeVariables: {
-                    darkMode: isDarkMode,
-                    background: v('--surface'),
-                    primaryColor: v('--surface-2'),
-                    primaryTextColor: v('--text-1'),
-                    primaryBorderColor: v('--line-strong'),
-                    secondaryColor: v('--surface-2'),
-                    tertiaryColor: v('--surface'),
-                    lineColor: v('--text-2'),
-                    textColor: v('--text-1'),
-                    clusterBkg: v('--surface-2'),
-                    clusterBorder: v('--line'),
-                    edgeLabelBackground: v('--surface'),
-                    fontFamily: styles.fontFamily || 'inherit'
-                },
                 
                 
-                flowchart: { useMaxWidth: false },
-                sequence: { useMaxWidth: false, wrap: true },
-                journey: { useMaxWidth: false },
-                timeline: { useMaxWidth: false }
-            });
+                
+                const styles = getComputedStyle(document.documentElement);
+                const v = name => styles.getPropertyValue(name).trim();
+
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: 'base',
+                    securityLevel: 'loose',
+                    themeVariables: {
+                        darkMode: isDarkMode,
+                        background: v('--surface'),
+                        primaryColor: v('--surface-2'),
+                        primaryTextColor: v('--text-1'),
+                        primaryBorderColor: v('--line-strong'),
+                        secondaryColor: v('--surface-2'),
+                        tertiaryColor: v('--surface'),
+                        lineColor: v('--text-2'),
+                        textColor: v('--text-1'),
+                        clusterBkg: v('--surface-2'),
+                        clusterBorder: v('--line'),
+                        edgeLabelBackground: v('--surface'),
+                        fontFamily: styles.fontFamily || 'inherit'
+                    },
+                    flowchart: { useMaxWidth: false },
+                    sequence: { useMaxWidth: false, wrap: true },
+                    journey: { useMaxWidth: false },
+                    timeline: { useMaxWidth: false }
+                });
+            }
+
+            function naturalSvgWidth(svg) {
+                const vb = svg.getAttribute('viewBox');
+                if (vb) {
+                    const parts = vb.trim().split(/[\s,]+/);
+                    if (parts.length === 4) {
+                        const w = parseFloat(parts[2]);
+                        if (w > 0) return w;
+                    }
+                }
+                const w = parseFloat(svg.getAttribute('width'));
+                return w > 0 ? w : 0;
+            }
+
+            function attachZoomControl(div) {
+                const existing = div.querySelector('.mermaid-zoom');
+                if (existing) existing.remove();
+                const svg = div.querySelector('svg');
+                if (!svg) return;
+                const natW = naturalSvgWidth(svg);
+                if (natW > 0) {
+                    div.style.setProperty('--mermaid-width', Math.ceil(natW) + 'px');
+                }
+                const parent = div.parentElement;
+                let containerW = div.clientWidth;
+                if (parent) {
+                    const ps = getComputedStyle(parent);
+                    containerW = parent.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+                }
+                const availW = containerW - 40;
+                if (natW <= 0 || availW <= 0 || natW <= availW + 8) {
+                    div.classList.remove('has-zoom', 'is-expanded');
+                    return;
+                }
+                div.classList.add('has-zoom');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'mermaid-zoom';
+                const updateLabel = () => {
+                    const expanded = div.classList.contains('is-expanded');
+                    btn.textContent = expanded ? 'Fit' : 'Actual size';
+                    btn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+                };
+                updateLabel();
+                btn.addEventListener('click', () => {
+                    div.classList.toggle('is-expanded');
+                    updateLabel();
+                });
+                div.insertBefore(btn, div.firstChild);
+            }
+
+            const diagrams = [];
+            let renderPass = 0;
+            let rerendering = false;
+            let rerenderQueued = false;
+
+            async function renderOne(item) {
+                const id = 'mermaid-svg-' + renderPass + '-' + item.index;
+                const { svg } = await mermaid.render(id, item.source);
+                const wasExpanded = item.div.classList.contains('is-expanded');
+                item.div.innerHTML = svg;
+                if (wasExpanded) {
+                    item.div.classList.add('is-expanded');
+                }
+                attachZoomControl(item.div);
+            }
+
+            async function rerenderAll() {
+                if (diagrams.length === 0) return;
+                if (rerendering) {
+                    rerenderQueued = true;
+                    return;
+                }
+                rerendering = true;
+                try {
+                    do {
+                        rerenderQueued = false;
+                        renderPass++;
+                        initMermaid();
+                        for (const item of diagrams) {
+                            try {
+                                await renderOne(item);
+                            } catch (error) {
+                                console.error('Mermaid rendering error:', error);
+                            }
+                        }
+                    } while (rerenderQueued);
+                } finally {
+                    rerendering = false;
+                }
+            }
+
+            initMermaid();
+
+            const observedParents = new Set();
+            const parentResizeObserver = typeof ResizeObserver !== 'undefined'
+                ? new ResizeObserver(refreshZoomControls)
+                : null;
+
+            function observeParent(div) {
+                if (!parentResizeObserver || !div.parentElement || observedParents.has(div.parentElement)) {
+                    return;
+                }
+                observedParents.add(div.parentElement);
+                parentResizeObserver.observe(div.parentElement);
+            }
 
             
             const mermaidBlocks = document.querySelectorAll('pre > code.language-mermaid');
             mermaidBlocks.forEach(async (block, index) => {
                 const pre = block.parentElement;
+                const host = pre.parentElement && pre.parentElement.classList.contains('md-code')
+                    ? pre.parentElement
+                    : pre;
                 const graphDefinition = block.textContent;
 
-                
                 const div = document.createElement('div');
                 div.className = 'mermaid';
                 div.id = 'mermaid-' + index;
 
-                
+                const item = { div, source: graphDefinition, index };
                 try {
-                    const { svg } = await mermaid.render('mermaid-svg-' + index, graphDefinition);
+                    const id = 'mermaid-svg-' + renderPass + '-' + index;
+                    const { svg } = await mermaid.render(id, graphDefinition);
                     div.innerHTML = svg;
-                    pre.replaceWith(div);
+                    host.replaceWith(div);
+                    attachZoomControl(div);
+                    observeParent(div);
+                    diagrams.push(item);
                 } catch (error) {
                     console.error('Mermaid rendering error:', error);
                     
                 }
             });
+
+            
+            let rerenderScheduled = false;
+            function scheduleRerender() {
+                if (rerenderScheduled) return;
+                rerenderScheduled = true;
+                requestAnimationFrame(() => {
+                    rerenderScheduled = false;
+                    rerenderAll();
+                });
+            }
+            if (window.matchMedia) {
+                const mq = window.matchMedia('(prefers-color-scheme: dark)');
+                if (mq.addEventListener) {
+                    mq.addEventListener('change', scheduleRerender);
+                }
+            }
+            new MutationObserver(scheduleRerender).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            });
+
+            function refreshZoomControls() {
+                for (const item of diagrams) {
+                    attachZoomControl(item.div);
+                }
+            }
+            new MutationObserver(refreshZoomControls).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-width']
+            });
+            window.addEventListener('resize', refreshZoomControls);
         });
     </script>
 
@@ -2536,8 +2693,17 @@ what is stable</li>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('pre').forEach(function(pre) {
-            pre.style.position = 'relative';
+            if (pre.querySelector(':scope > code.language-mermaid')) {
+                return;
+            }
+            var host = pre.parentElement && pre.parentElement.classList.contains('md-code')
+                ? pre.parentElement
+                : pre;
+            if (host === pre) {
+                pre.style.position = 'relative';
+            }
             var btn = document.createElement('button');
+            btn.type = 'button';
             btn.textContent = 'Copy';
             btn.className = 'copy-btn';
             btn.addEventListener('click', function() {
@@ -2548,7 +2714,7 @@ what is stable</li>
                     setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
                 });
             });
-            pre.appendChild(btn);
+            host.appendChild(btn);
         });
     });
 </script>
@@ -2578,6 +2744,7 @@ what is stable</li>
     .md-code:has(.md-code-lang) .copy-btn:hover {
         border-color: var(--line-strong);
     }
+    .md-code:hover .copy-btn,
     pre:hover .copy-btn,
     .copy-btn:focus-visible { opacity: 1; }
     .copy-btn:hover {
@@ -2593,31 +2760,57 @@ what is stable</li>
     
     document.addEventListener('DOMContentLoaded', function() {
         var button = document.querySelector('.theme-toggle');
-        if (!button) {
-            return;
-        }
-        button.addEventListener('click', function() {
-            var root = document.documentElement;
-            var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-            var shownDark = root.dataset.theme ? root.dataset.theme === 'dark' : systemDark;
-            var next = shownDark ? 'light' : 'dark';
-            var store = next;
-            if ((next === 'dark') === systemDark) {
-                store = null;
-                delete root.dataset.theme;
-            } else {
-                root.dataset.theme = next;
-            }
-            try {
-                if (store) {
-                    localStorage.setItem('md2html:theme', store);
+        if (button) {
+            button.addEventListener('click', function() {
+                var root = document.documentElement;
+                var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var shownDark = root.dataset.theme ? root.dataset.theme === 'dark' : systemDark;
+                var next = shownDark ? 'light' : 'dark';
+                var store = next;
+                if ((next === 'dark') === systemDark) {
+                    store = null;
+                    delete root.dataset.theme;
                 } else {
-                    localStorage.removeItem('md2html:theme');
+                    root.dataset.theme = next;
                 }
-            } catch (e) {
-                
-            }
-        });
+                try {
+                    if (store) {
+                        localStorage.setItem('md2html:theme', store);
+                    } else {
+                        localStorage.removeItem('md2html:theme');
+                    }
+                } catch (e) {
+                    
+                }
+            });
+        }
+        var widthBtn = document.querySelector('.width-toggle');
+        if (widthBtn) {
+            var updateWidthBtn = function() {
+                var wide = document.documentElement.dataset.width === 'wide';
+                widthBtn.textContent = wide ? 'Narrow' : 'Wide';
+                widthBtn.setAttribute('aria-pressed', wide ? 'true' : 'false');
+                widthBtn.title = wide ? 'Return to default reading width' : 'Expand page to window width';
+            };
+            updateWidthBtn();
+            widthBtn.addEventListener('click', function() {
+                var root = document.documentElement;
+                var wide = root.dataset.width === 'wide';
+                if (wide) {
+                    delete root.dataset.width;
+                } else {
+                    root.dataset.width = 'wide';
+                }
+                updateWidthBtn();
+                try {
+                    if (wide) {
+                        localStorage.removeItem('md2html:width');
+                    } else {
+                        localStorage.setItem('md2html:width', 'wide');
+                    }
+                } catch (e) {}
+            });
+        }
     });
 </script>
 

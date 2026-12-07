@@ -38,9 +38,11 @@ Every dynamic element — a timestamp, a generated id, a live counter, a relativ
 temptation is to raise `--threshold` until the test goes green. That also
 raises it past the regressions you were trying to catch.
 
-`--blur <selector>` replaces the element's text with a fixed placeholder and
-applies a mild CSS blur before capture, so the content produces identical
-pixels across runs while still showing that it was present. The flag repeats:
+`--blur <selector>` injects a 10px CSS blur filter on matching elements for the
+capture and removes it afterwards, making dynamic text unreadable while
+preserving its visual presence. Keep a small `--threshold` to tolerate the
+minor pixel differences that remain between different blurred strings. The flag
+repeats:
 
 ```text
 screenshot-compare --blur '.badge' --blur '[class*="time"]' --threshold 5 main main.png
@@ -53,9 +55,11 @@ screenshot-compare --blur '.badge, td, [class*="status"], [class*="time"], [clas
 	--threshold 12 'main, [role="main"], body' table.png
 ```
 
-A threshold that high is a signal the mask is incomplete. When a comparison
-fails, the runner writes the current capture next to the baseline as
-`<name>.fail.png` — open both before changing any number.
+A threshold that high is a signal the mask is incomplete. Every comparison
+writes `<base>.current.png` (and `<base>.diff.png` when pixels differ) next to
+the baseline; when the diff exceeds the threshold, it also writes
+`<filename>.fail.png` (for example, `main.png.fail.png`) — open both before
+changing any number.
 
 Two flags exist for exactly this diagnosis:
 
@@ -77,7 +81,8 @@ Baselines live in the artifact directory, which is resolved in this order:
    `testdata/interaction/viewport.txtar` → `testdata/interaction/artifacts/viewport/`
 4. `t.ArtifactDir()`
 
-Environment variables take precedence over their flag counterparts.
+Environment variables take precedence over their flag counterparts. If
+`-cdp-report-dir` is set, it overrides this artifact root for the run.
 
 ```bash
 CDPSCRIPTTEST_ARTIFACTS=./out go test -tags cdp -p 1 -parallel 1 ./...

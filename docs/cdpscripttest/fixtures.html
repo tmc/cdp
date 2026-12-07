@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Writing fixtures</title>
     
+
 <meta name="description" content="The two script dialects side by side, txtar structure, commands, conditions, and the environment variables a fixture can read.">
 
 <meta property="og:title" content="Writing fixtures">
@@ -28,6 +29,9 @@
             var t = localStorage.getItem('md2html:theme');
             if (t === 'light' || t === 'dark') {
                 document.documentElement.dataset.theme = t;
+            }
+            if (localStorage.getItem('md2html:width') === 'wide') {
+                document.documentElement.dataset.width = 'wide';
             }
         } catch (e) {
             
@@ -189,6 +193,7 @@
         font-feature-settings: "kern", "liga";
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+        overflow-x: clip;
     }
 
     ::selection {
@@ -208,8 +213,12 @@
         padding: 3.5rem 2rem 6rem;
     }
 
+    :root[data-width="wide"] .page {
+        max-width: 100%;
+    }
+
     @media (max-width: 767px) {
-        .page { padding: 2rem 1.25rem 4rem; }
+        .page { padding: 3.25rem 1.25rem 4rem; }
     }
 
      
@@ -333,6 +342,33 @@
         border-top-right-radius: 0;
     }
 
+     
+    .md-code-title {
+        padding: 0.4rem 1.1rem;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .md-code-title:first-child {
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .md-code-title a {
+        color: inherit;
+    }
+
+    .md-code-title ~ pre,
+    .md-code-title ~ * pre {
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+
     pre {
         margin: 1.4rem 0;
         padding: 1rem 1.1rem;
@@ -415,6 +451,16 @@
     th:first-child, td:first-child { padding-left: 0; }
     th:last-child, td:last-child { padding-right: 0; }
     tbody tr:last-child td { border-bottom: 0; }
+    th code { white-space: nowrap; }
+    td code { overflow-wrap: anywhere; }
+
+    table::-webkit-scrollbar { height: 10px; }
+    table::-webkit-scrollbar-track { background: transparent; }
+    table::-webkit-scrollbar-thumb {
+        background: var(--line-strong);
+        border: 3px solid var(--bg);
+        border-radius: 999px;
+    }
 
     ul, ol {
         padding-left: 1.4rem;
@@ -483,6 +529,7 @@
 
      
     .mermaid {
+        position: relative;
         max-width: 100%;
         overflow-x: auto;
         margin: 1.5rem 0;
@@ -492,10 +539,50 @@
         background: var(--surface);
     }
 
-     
     .mermaid svg {
         display: block;
+        max-width: 100%;
+        height: auto;
         margin: 0 auto;
+    }
+
+    .mermaid.is-expanded svg {
+        max-width: none;
+    }
+
+     
+    :root:not([data-width="wide"]) .page .mermaid.is-expanded {
+        width: clamp(100%, calc(var(--mermaid-width, 100vw) + 2.5rem + 2px), calc(100vw - 3rem));
+        max-width: none;
+        margin-left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .mermaid-zoom {
+        position: sticky;
+        left: 0;
+        right: 0;
+        display: block;
+        margin: -0.65rem -0.65rem 0.5rem auto;
+        padding: 0.2rem 0.55rem;
+        font-family: var(--font-sans);
+        font-size: 0.72rem;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        opacity: 0.8;
+        transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        z-index: 1;
+    }
+
+    .mermaid-zoom:hover,
+    .mermaid-zoom:focus-visible {
+        opacity: 1;
+        color: var(--text-1);
+        border-color: var(--line-strong);
     }
 
      
@@ -526,9 +613,37 @@
         top: 0;
         right: 0;
         display: flex;
-        gap: 0.75rem;
+        align-items: center;
+        gap: 0.5rem;
         padding: 0.75rem 1rem;
         z-index: 1000;
+    }
+
+     
+    .width-toggle {
+        display: none;
+        align-items: center;
+        padding: 0.2rem 0.6rem;
+        font-family: var(--font-sans);
+        font-size: 0.72rem;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--text-2);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        box-shadow: var(--shadow-1);
+        cursor: pointer;
+    }
+
+    .width-toggle:hover,
+    .width-toggle:focus-visible {
+        color: var(--text-1);
+        border-color: var(--line-strong);
+    }
+
+    @media (min-width: 960px) {
+        .width-toggle { display: inline-flex; }
     }
 
      
@@ -587,6 +702,24 @@
         cursor: pointer;
     }
 
+    .version-selector select[hidden],
+    .version-list-link[hidden] {
+        display: none;
+    }
+
+    .version-banner {
+        padding: 0.5rem 1rem;
+        background: var(--surface);
+        color: var(--text-1);
+        border-bottom: 1px solid var(--line);
+        font-size: 0.875rem;
+        text-align: center;
+    }
+
+    .version-banner[hidden] {
+        display: none;
+    }
+
      
     ::view-transition-old(root),
     ::view-transition-new(root) {
@@ -616,7 +749,7 @@
         :root { --bg: #fff; --text-1: #000; --text-2: #333; }
 
         .top-nav, .sidebar, .sidebar-toc, .header-bar, .page-nav,
-        .skip-link, .copy-btn, .heading-anchor, .search-trigger {
+        .skip-link, .copy-btn, .mermaid-zoom, .heading-anchor, .search-trigger {
             display: none !important;
         }
 
@@ -909,6 +1042,7 @@
 /* LiteralNumberOct */ :root:not([data-theme="light"]) .chroma .mo { color: #a5d6ff }
 /* Operator */ :root:not([data-theme="light"]) .chroma .o { color: #ff7b72; font-weight: bold }
 /* OperatorWord */ :root:not([data-theme="light"]) .chroma .ow { color: #ff7b72; font-weight: bold }
+/* OperatorReserved */ :root:not([data-theme="light"]) .chroma .or { color: #ff7b72; font-weight: bold }
 /* Comment */ :root:not([data-theme="light"]) .chroma .c { color: #8b949e; font-style: italic }
 /* CommentHashbang */ :root:not([data-theme="light"]) .chroma .ch { color: #8b949e; font-style: italic }
 /* CommentMultiline */ :root:not([data-theme="light"]) .chroma .cm { color: #8b949e; font-style: italic }
@@ -987,6 +1121,7 @@
 /* LiteralNumberOct */ :root[data-theme="dark"] .chroma .mo { color: #a5d6ff }
 /* Operator */ :root[data-theme="dark"] .chroma .o { color: #ff7b72; font-weight: bold }
 /* OperatorWord */ :root[data-theme="dark"] .chroma .ow { color: #ff7b72; font-weight: bold }
+/* OperatorReserved */ :root[data-theme="dark"] .chroma .or { color: #ff7b72; font-weight: bold }
 /* Comment */ :root[data-theme="dark"] .chroma .c { color: #8b949e; font-style: italic }
 /* CommentHashbang */ :root[data-theme="dark"] .chroma .ch { color: #8b949e; font-style: italic }
 /* CommentMultiline */ :root[data-theme="dark"] .chroma .cm { color: #8b949e; font-style: italic }
@@ -1013,7 +1148,7 @@
 /* LineLink */ :root:not([data-theme="dark"]) .chroma .lnlinks { outline: none; text-decoration: none; color: inherit }
 /* LineTableTD */ :root:not([data-theme="dark"]) .chroma .lntd { vertical-align: top; padding: 0; margin: 0; border: 0; }
 /* LineTable */ :root:not([data-theme="dark"]) .chroma .lntable { border-spacing: 0; padding: 0; margin: 0; border: 0; }
-/* LineHighlight */ :root:not([data-theme="dark"]) .chroma .hl { background-color: #e5e5e5 }
+/* LineHighlight */ :root:not([data-theme="dark"]) .chroma .hl { background-color: #dedede }
 /* LineNumbersTable */ :root:not([data-theme="dark"]) .chroma .lnt { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* LineNumbers */ :root:not([data-theme="dark"]) .chroma .ln { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* Line */ :root:not([data-theme="dark"]) .chroma .line { display: flex; }
@@ -1065,6 +1200,7 @@
 /* LiteralNumberOct */ :root:not([data-theme="dark"]) .chroma .mo { color: #0550ae }
 /* Operator */ :root:not([data-theme="dark"]) .chroma .o { color: #0550ae }
 /* OperatorWord */ :root:not([data-theme="dark"]) .chroma .ow { color: #0550ae }
+/* OperatorReserved */ :root:not([data-theme="dark"]) .chroma .or { color: #0550ae }
 /* Punctuation */ :root:not([data-theme="dark"]) .chroma .p { color: #1f2328 }
 /* Comment */ :root:not([data-theme="dark"]) .chroma .c { color: #57606a }
 /* CommentHashbang */ :root:not([data-theme="dark"]) .chroma .ch { color: #57606a }
@@ -1086,7 +1222,7 @@
 /* LineLink */ :root[data-theme="light"] .chroma .lnlinks { outline: none; text-decoration: none; color: inherit }
 /* LineTableTD */ :root[data-theme="light"] .chroma .lntd { vertical-align: top; padding: 0; margin: 0; border: 0; }
 /* LineTable */ :root[data-theme="light"] .chroma .lntable { border-spacing: 0; padding: 0; margin: 0; border: 0; }
-/* LineHighlight */ :root[data-theme="light"] .chroma .hl { background-color: #e5e5e5 }
+/* LineHighlight */ :root[data-theme="light"] .chroma .hl { background-color: #dedede }
 /* LineNumbersTable */ :root[data-theme="light"] .chroma .lnt { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* LineNumbers */ :root[data-theme="light"] .chroma .ln { white-space: pre; -webkit-user-select: none; user-select: none; margin-right: 0.4em; padding: 0 0.4em 0 0.4em;color: #7f7f7f }
 /* Line */ :root[data-theme="light"] .chroma .line { display: flex; }
@@ -1138,6 +1274,7 @@
 /* LiteralNumberOct */ :root[data-theme="light"] .chroma .mo { color: #0550ae }
 /* Operator */ :root[data-theme="light"] .chroma .o { color: #0550ae }
 /* OperatorWord */ :root[data-theme="light"] .chroma .ow { color: #0550ae }
+/* OperatorReserved */ :root[data-theme="light"] .chroma .or { color: #0550ae }
 /* Punctuation */ :root[data-theme="light"] .chroma .p { color: #1f2328 }
 /* Comment */ :root[data-theme="light"] .chroma .c { color: #57606a }
 /* CommentHashbang */ :root[data-theme="light"] .chroma .ch { color: #57606a }
@@ -1855,8 +1992,13 @@
 
         
         
+
+
     </div>
 </nav>
+
+
+
 
 
     
@@ -2176,16 +2318,6 @@
     </li>
   
 
-  
-    <li class="nav-item level-1">
-      <a href="../known-issues.html">
-        <span class="nav-icon" data-icon="triangle-exclamation" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z"/></svg></span>
-        Known issues
-      </a>
-      
-    </li>
-  
-
 </ul>
 
     
@@ -2472,64 +2604,208 @@ address reaches the script, and <code>Args</code> becomes <code>ARG1..ARGN</code
                 return; 
             }
 
-            const forced = document.documentElement.dataset.theme;
-            const isDarkMode = forced ? forced === 'dark' :
-                window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            function initMermaid() {
+                const forced = document.documentElement.dataset.theme;
+                const isDarkMode = forced ? forced === 'dark' :
+                    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
-            
-            
-            
-            const styles = getComputedStyle(document.documentElement);
-            const v = name => styles.getPropertyValue(name).trim();
-
-            mermaid.initialize({
-                startOnLoad: false,
-                theme: 'base',
-                securityLevel: 'loose',
-                themeVariables: {
-                    darkMode: isDarkMode,
-                    background: v('--surface'),
-                    primaryColor: v('--surface-2'),
-                    primaryTextColor: v('--text-1'),
-                    primaryBorderColor: v('--line-strong'),
-                    secondaryColor: v('--surface-2'),
-                    tertiaryColor: v('--surface'),
-                    lineColor: v('--text-2'),
-                    textColor: v('--text-1'),
-                    clusterBkg: v('--surface-2'),
-                    clusterBorder: v('--line'),
-                    edgeLabelBackground: v('--surface'),
-                    fontFamily: styles.fontFamily || 'inherit'
-                },
                 
                 
-                flowchart: { useMaxWidth: false },
-                sequence: { useMaxWidth: false, wrap: true },
-                journey: { useMaxWidth: false },
-                timeline: { useMaxWidth: false }
-            });
+                
+                const styles = getComputedStyle(document.documentElement);
+                const v = name => styles.getPropertyValue(name).trim();
+
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: 'base',
+                    securityLevel: 'loose',
+                    themeVariables: {
+                        darkMode: isDarkMode,
+                        background: v('--surface'),
+                        primaryColor: v('--surface-2'),
+                        primaryTextColor: v('--text-1'),
+                        primaryBorderColor: v('--line-strong'),
+                        secondaryColor: v('--surface-2'),
+                        tertiaryColor: v('--surface'),
+                        lineColor: v('--text-2'),
+                        textColor: v('--text-1'),
+                        clusterBkg: v('--surface-2'),
+                        clusterBorder: v('--line'),
+                        edgeLabelBackground: v('--surface'),
+                        fontFamily: styles.fontFamily || 'inherit'
+                    },
+                    flowchart: { useMaxWidth: false },
+                    sequence: { useMaxWidth: false, wrap: true },
+                    journey: { useMaxWidth: false },
+                    timeline: { useMaxWidth: false }
+                });
+            }
+
+            function naturalSvgWidth(svg) {
+                const vb = svg.getAttribute('viewBox');
+                if (vb) {
+                    const parts = vb.trim().split(/[\s,]+/);
+                    if (parts.length === 4) {
+                        const w = parseFloat(parts[2]);
+                        if (w > 0) return w;
+                    }
+                }
+                const w = parseFloat(svg.getAttribute('width'));
+                return w > 0 ? w : 0;
+            }
+
+            function attachZoomControl(div) {
+                const existing = div.querySelector('.mermaid-zoom');
+                if (existing) existing.remove();
+                const svg = div.querySelector('svg');
+                if (!svg) return;
+                const natW = naturalSvgWidth(svg);
+                if (natW > 0) {
+                    div.style.setProperty('--mermaid-width', Math.ceil(natW) + 'px');
+                }
+                const parent = div.parentElement;
+                let containerW = div.clientWidth;
+                if (parent) {
+                    const ps = getComputedStyle(parent);
+                    containerW = parent.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+                }
+                const availW = containerW - 40;
+                if (natW <= 0 || availW <= 0 || natW <= availW + 8) {
+                    div.classList.remove('has-zoom', 'is-expanded');
+                    return;
+                }
+                div.classList.add('has-zoom');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'mermaid-zoom';
+                const updateLabel = () => {
+                    const expanded = div.classList.contains('is-expanded');
+                    btn.textContent = expanded ? 'Fit' : 'Actual size';
+                    btn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+                };
+                updateLabel();
+                btn.addEventListener('click', () => {
+                    div.classList.toggle('is-expanded');
+                    updateLabel();
+                });
+                div.insertBefore(btn, div.firstChild);
+            }
+
+            const diagrams = [];
+            let renderPass = 0;
+            let rerendering = false;
+            let rerenderQueued = false;
+
+            async function renderOne(item) {
+                const id = 'mermaid-svg-' + renderPass + '-' + item.index;
+                const { svg } = await mermaid.render(id, item.source);
+                const wasExpanded = item.div.classList.contains('is-expanded');
+                item.div.innerHTML = svg;
+                if (wasExpanded) {
+                    item.div.classList.add('is-expanded');
+                }
+                attachZoomControl(item.div);
+            }
+
+            async function rerenderAll() {
+                if (diagrams.length === 0) return;
+                if (rerendering) {
+                    rerenderQueued = true;
+                    return;
+                }
+                rerendering = true;
+                try {
+                    do {
+                        rerenderQueued = false;
+                        renderPass++;
+                        initMermaid();
+                        for (const item of diagrams) {
+                            try {
+                                await renderOne(item);
+                            } catch (error) {
+                                console.error('Mermaid rendering error:', error);
+                            }
+                        }
+                    } while (rerenderQueued);
+                } finally {
+                    rerendering = false;
+                }
+            }
+
+            initMermaid();
+
+            const observedParents = new Set();
+            const parentResizeObserver = typeof ResizeObserver !== 'undefined'
+                ? new ResizeObserver(refreshZoomControls)
+                : null;
+
+            function observeParent(div) {
+                if (!parentResizeObserver || !div.parentElement || observedParents.has(div.parentElement)) {
+                    return;
+                }
+                observedParents.add(div.parentElement);
+                parentResizeObserver.observe(div.parentElement);
+            }
 
             
             const mermaidBlocks = document.querySelectorAll('pre > code.language-mermaid');
             mermaidBlocks.forEach(async (block, index) => {
                 const pre = block.parentElement;
+                const host = pre.parentElement && pre.parentElement.classList.contains('md-code')
+                    ? pre.parentElement
+                    : pre;
                 const graphDefinition = block.textContent;
 
-                
                 const div = document.createElement('div');
                 div.className = 'mermaid';
                 div.id = 'mermaid-' + index;
 
-                
+                const item = { div, source: graphDefinition, index };
                 try {
-                    const { svg } = await mermaid.render('mermaid-svg-' + index, graphDefinition);
+                    const id = 'mermaid-svg-' + renderPass + '-' + index;
+                    const { svg } = await mermaid.render(id, graphDefinition);
                     div.innerHTML = svg;
-                    pre.replaceWith(div);
+                    host.replaceWith(div);
+                    attachZoomControl(div);
+                    observeParent(div);
+                    diagrams.push(item);
                 } catch (error) {
                     console.error('Mermaid rendering error:', error);
                     
                 }
             });
+
+            
+            let rerenderScheduled = false;
+            function scheduleRerender() {
+                if (rerenderScheduled) return;
+                rerenderScheduled = true;
+                requestAnimationFrame(() => {
+                    rerenderScheduled = false;
+                    rerenderAll();
+                });
+            }
+            if (window.matchMedia) {
+                const mq = window.matchMedia('(prefers-color-scheme: dark)');
+                if (mq.addEventListener) {
+                    mq.addEventListener('change', scheduleRerender);
+                }
+            }
+            new MutationObserver(scheduleRerender).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            });
+
+            function refreshZoomControls() {
+                for (const item of diagrams) {
+                    attachZoomControl(item.div);
+                }
+            }
+            new MutationObserver(refreshZoomControls).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-width']
+            });
+            window.addEventListener('resize', refreshZoomControls);
         });
     </script>
 
@@ -2537,8 +2813,17 @@ address reaches the script, and <code>Args</code> becomes <code>ARG1..ARGN</code
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('pre').forEach(function(pre) {
-            pre.style.position = 'relative';
+            if (pre.querySelector(':scope > code.language-mermaid')) {
+                return;
+            }
+            var host = pre.parentElement && pre.parentElement.classList.contains('md-code')
+                ? pre.parentElement
+                : pre;
+            if (host === pre) {
+                pre.style.position = 'relative';
+            }
             var btn = document.createElement('button');
+            btn.type = 'button';
             btn.textContent = 'Copy';
             btn.className = 'copy-btn';
             btn.addEventListener('click', function() {
@@ -2549,7 +2834,7 @@ address reaches the script, and <code>Args</code> becomes <code>ARG1..ARGN</code
                     setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
                 });
             });
-            pre.appendChild(btn);
+            host.appendChild(btn);
         });
     });
 </script>
@@ -2579,6 +2864,7 @@ address reaches the script, and <code>Args</code> becomes <code>ARG1..ARGN</code
     .md-code:has(.md-code-lang) .copy-btn:hover {
         border-color: var(--line-strong);
     }
+    .md-code:hover .copy-btn,
     pre:hover .copy-btn,
     .copy-btn:focus-visible { opacity: 1; }
     .copy-btn:hover {
@@ -2594,31 +2880,57 @@ address reaches the script, and <code>Args</code> becomes <code>ARG1..ARGN</code
     
     document.addEventListener('DOMContentLoaded', function() {
         var button = document.querySelector('.theme-toggle');
-        if (!button) {
-            return;
-        }
-        button.addEventListener('click', function() {
-            var root = document.documentElement;
-            var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-            var shownDark = root.dataset.theme ? root.dataset.theme === 'dark' : systemDark;
-            var next = shownDark ? 'light' : 'dark';
-            var store = next;
-            if ((next === 'dark') === systemDark) {
-                store = null;
-                delete root.dataset.theme;
-            } else {
-                root.dataset.theme = next;
-            }
-            try {
-                if (store) {
-                    localStorage.setItem('md2html:theme', store);
+        if (button) {
+            button.addEventListener('click', function() {
+                var root = document.documentElement;
+                var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var shownDark = root.dataset.theme ? root.dataset.theme === 'dark' : systemDark;
+                var next = shownDark ? 'light' : 'dark';
+                var store = next;
+                if ((next === 'dark') === systemDark) {
+                    store = null;
+                    delete root.dataset.theme;
                 } else {
-                    localStorage.removeItem('md2html:theme');
+                    root.dataset.theme = next;
                 }
-            } catch (e) {
-                
-            }
-        });
+                try {
+                    if (store) {
+                        localStorage.setItem('md2html:theme', store);
+                    } else {
+                        localStorage.removeItem('md2html:theme');
+                    }
+                } catch (e) {
+                    
+                }
+            });
+        }
+        var widthBtn = document.querySelector('.width-toggle');
+        if (widthBtn) {
+            var updateWidthBtn = function() {
+                var wide = document.documentElement.dataset.width === 'wide';
+                widthBtn.textContent = wide ? 'Narrow' : 'Wide';
+                widthBtn.setAttribute('aria-pressed', wide ? 'true' : 'false');
+                widthBtn.title = wide ? 'Return to default reading width' : 'Expand page to window width';
+            };
+            updateWidthBtn();
+            widthBtn.addEventListener('click', function() {
+                var root = document.documentElement;
+                var wide = root.dataset.width === 'wide';
+                if (wide) {
+                    delete root.dataset.width;
+                } else {
+                    root.dataset.width = 'wide';
+                }
+                updateWidthBtn();
+                try {
+                    if (wide) {
+                        localStorage.removeItem('md2html:width');
+                    } else {
+                        localStorage.setItem('md2html:width', 'wide');
+                    }
+                } catch (e) {}
+            });
+        }
     });
 </script>
 
