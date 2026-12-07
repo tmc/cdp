@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/network"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"golang.org/x/term"
 
 	"github.com/tmc/cdp/internal/browser"
@@ -941,14 +941,16 @@ func startRecorder(b *browser.Browser, verbose bool) (*recorder.Recorder, error)
 
 	ctx, cancel := context.WithTimeout(b.Context(), 30*time.Second)
 	defer cancel()
-	if err := chromedp.Run(ctx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
 		return nil, fmt.Errorf("%w: failed to enable network monitoring: %w", browser.ErrNetwork, err)
 	}
 	if verbose {
 		log.Printf("Successfully enabled network monitoring")
 	}
 
-	chromedp.ListenTarget(b.Context(), rec.HandleNetworkEvent(b.Context()))
+	if err := chromedp.Listen(b.Context(), rec.HandleNetworkEvent(b.Context())); err != nil {
+		return nil, fmt.Errorf("%w: failed to attach network listener: %w", browser.ErrNetwork, err)
+	}
 	return rec, nil
 }
 

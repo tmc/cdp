@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/tmc/cdp/internal/cdpinput"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -37,9 +37,7 @@ func (e *Engine) cmdDblclick() script.Cmd {
 		if err != nil {
 			return fmt.Errorf("dblclick target: %w", err)
 		}
-		return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return cdpinput.ClickAtCount(ctx, p, 2)
-		}))
+		return cdpinput.ClickAtCount(ctx, p, 2)
 	})
 }
 
@@ -67,7 +65,6 @@ func (e *Engine) cmdSetRange() script.Cmd {
 			fmt.Fprintf(e.stderr, "[set-range] %s = %s\n", selector, value)
 		}
 
-		var got string
 		script := fmt.Sprintf(`(function() {
 	const el = document.querySelector(%q);
 	if (!el) throw new Error("no element matches " + %q);
@@ -78,7 +75,8 @@ func (e *Engine) cmdSetRange() script.Cmd {
 	return el.value;
 })()`, selector, selector, selector, value)
 
-		if err := chromedp.Run(e.browser.Context(), chromedp.Evaluate(script, &got)); err != nil {
+		got, err := chromedp.Run(e.browser.Context(), chromedp.Evaluate[string](script))
+		if err != nil {
 			return fmt.Errorf("set-range: %w", err)
 		}
 		// The browser clamps to min/max and snaps to step, so report when the
@@ -148,7 +146,7 @@ func (e *Engine) cmdMouse() script.Cmd {
 			return fmt.Errorf("mouse: unknown action %q, want down, move, or up", action)
 		}
 
-		if err := chromedp.Run(ctx, chromedp.ActionFunc(run)); err != nil {
+		if err := run(ctx); err != nil {
 			return fmt.Errorf("mouse %s: %w", action, err)
 		}
 

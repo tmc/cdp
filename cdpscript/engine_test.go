@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/scriptbrowser"
 	"rsc.io/script"
 )

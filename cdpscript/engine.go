@@ -14,12 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/tmc/cdp/internal/browser"
 	"github.com/tmc/cdp/internal/cdpinput"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/discovery"
 	"github.com/tmc/cdp/internal/htmltomd"
 	"github.com/tmc/cdp/internal/recorder"
@@ -734,9 +735,7 @@ func (e *Engine) cmdClick() script.Cmd {
 			if err != nil {
 				return err
 			}
-			return chromedp.Run(e.browser.Context(), chromedp.ActionFunc(func(ctx context.Context) error {
-				return cdpinput.ClickAt(ctx, p)
-			}))
+			return cdpinput.ClickAt(e.browser.Context(), p)
 		}
 
 		// Check if target is a ref
@@ -808,7 +807,8 @@ func (e *Engine) cmdScreenshot() script.Cmd {
 		}
 
 		var data []byte
-		if err := chromedp.Run(e.browser.Context(), chromedp.FullScreenshot(&data, screenshotQuality(filename))); err != nil {
+		data, err := chromedp.Run(e.browser.Context(), chromedp.FullScreenshot(screenshotQuality(filename)))
+		if err != nil {
 			return fmt.Errorf("failed to take screenshot: %w", err)
 		}
 		if err := os.WriteFile(filename, data, 0644); err != nil {
@@ -907,14 +907,11 @@ func (e *Engine) cmdPDF() script.Cmd {
 			fmt.Fprintf(e.stderr, "[pdf] %s\n", filename)
 		}
 
-		var data []byte
-		if err := chromedp.Run(e.browser.Context(), chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			data, _, err = page.PrintToPDF().Do(ctx)
-			return err
-		})); err != nil {
+		res, err := chromedp.Call(e.browser.Context(), page.PrintToPDF, page.PrintToPDFParams{})
+		if err != nil {
 			return fmt.Errorf("failed to generate PDF: %w", err)
 		}
+		data := res.Data
 
 		return os.WriteFile(filename, data, 0644)
 	})
@@ -1000,27 +997,27 @@ func (e *Engine) cmdReload() script.Cmd {
 		if err := e.ensureBrowser(s.Context()); err != nil {
 			return err
 		}
-		return chromedp.Run(e.browser.Context(), chromedp.Reload())
+		return chromedp.Do(e.browser.Context(), chromedp.Reload())
 	})
 }
 
 func (e *Engine) navigateHistory(offset int64) error {
-	return chromedp.Run(e.browser.Context(), chromedp.ActionFunc(func(ctx context.Context) error {
-		current, entries, err := page.GetNavigationHistory().Do(ctx)
-		if err != nil {
-			return fmt.Errorf("reading navigation history: %w", err)
-		}
+	ctx := e.browser.Context()
+	hist, err := chromedp.Call(ctx, page.GetNavigationHistory, cdp.Empty{})
+	if err != nil {
+		return fmt.Errorf("reading navigation history: %w", err)
+	}
 
-		target := current + offset
-		if target < 0 || target >= int64(len(entries)) {
-			return fmt.Errorf("no history entry at offset %d", offset)
-		}
+	target := hist.CurrentIndex + offset
+	if target < 0 || target >= int64(len(hist.Entries)) {
+		return fmt.Errorf("no history entry at offset %d", offset)
+	}
 
-		if e.verbose {
-			fmt.Fprintf(e.stderr, "[history] current=%d target=%d url=%s\n", current, target, entries[target].URL)
-		}
-		return page.NavigateToHistoryEntry(entries[target].ID).Do(ctx)
-	}))
+	if e.verbose {
+		fmt.Fprintf(e.stderr, "[history] current=%d target=%d url=%s\n", hist.CurrentIndex, target, hist.Entries[target].URL)
+	}
+	_, err = chromedp.Call(ctx, page.NavigateToHistoryEntry, page.NavigateToHistoryEntryParams{EntryID: hist.Entries[target].ID})
+	return err
 }
 
 func (e *Engine) cmdSource() script.Cmd {
@@ -1110,8 +1107,8 @@ func (e *Engine) cmdTitle() script.Cmd {
 		if err := e.ensureBrowser(s.Context()); err != nil {
 			return err
 		}
-		var title string
-		if err := chromedp.Run(e.browser.Context(), chromedp.Title(&title)); err != nil {
+		title, err := chromedp.Run(e.browser.Context(), chromedp.Title())
+		if err != nil {
 			return fmt.Errorf("failed to get title: %w", err)
 		}
 		s.Setenv("TITLE", title)
@@ -1125,8 +1122,8 @@ func (e *Engine) cmdURL() script.Cmd {
 		if err := e.ensureBrowser(s.Context()); err != nil {
 			return err
 		}
-		var url string
-		if err := chromedp.Run(e.browser.Context(), chromedp.Location(&url)); err != nil {
+		url, err := chromedp.Run(e.browser.Context(), chromedp.Location())
+		if err != nil {
 			return fmt.Errorf("failed to get URL: %w", err)
 		}
 		s.Setenv("URL", url)
@@ -1169,8 +1166,8 @@ func (e *Engine) cmdRender() script.Cmd {
 				fmt.Fprintf(e.stderr, "[render] selector=%s term=%v\n", selector, termRender)
 			}
 
-			var html string
-			if err := chromedp.Run(e.browser.Context(), chromedp.OuterHTML(selector, &html)); err != nil {
+			html, err := chromedp.Run(e.browser.Context(), chromedp.OuterHTML(selector))
+			if err != nil {
 				return nil, fmt.Errorf("getting HTML: %w", err)
 			}
 
@@ -1222,9 +1219,8 @@ func (e *Engine) cmdAssert() script.Cmd {
 				if err := e.ensureBrowser(s.Context()); err != nil {
 					return nil, err
 				}
-				var count int
-				err := chromedp.Run(e.browser.Context(),
-					chromedp.Evaluate(fmt.Sprintf(`document.querySelectorAll(%q).length`, selector), &count),
+				count, err := chromedp.Run(e.browser.Context(),
+					chromedp.Evaluate[int](fmt.Sprintf(`document.querySelectorAll(%q).length`, selector)),
 				)
 				if err != nil {
 					return nil, fmt.Errorf("failed to check existence: %w", err)
@@ -1244,8 +1240,7 @@ func (e *Engine) cmdAssert() script.Cmd {
 					return nil, fmt.Errorf("assert text requires expected text")
 				}
 				expected := strings.Join(args[2:], " ")
-				var text string
-				err := chromedp.Run(e.browser.Context(), chromedp.Text(selector, &text))
+				text, err := chromedp.Run(e.browser.Context(), chromedp.Text(selector))
 				if err != nil {
 					return nil, fmt.Errorf("failed to get text: %w", err)
 				}
@@ -1260,16 +1255,15 @@ func (e *Engine) cmdAssert() script.Cmd {
 				if err := e.ensureBrowser(s.Context()); err != nil {
 					return nil, err
 				}
-				var visible bool
-				err := chromedp.Run(e.browser.Context(),
-					chromedp.Evaluate(fmt.Sprintf(`
+				visible, err := chromedp.Run(e.browser.Context(),
+					chromedp.Evaluate[bool](fmt.Sprintf(`
 						(function() {
 							const el = document.querySelector(%q);
 							if (!el) return false;
 							const style = window.getComputedStyle(el);
 							return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
 						})()
-					`, selector), &visible),
+					`, selector)),
 				)
 				if err != nil {
 					return nil, fmt.Errorf("failed to check visibility: %w", err)
@@ -1325,7 +1319,7 @@ func (e *Engine) assertResponseContains(pattern, want string) error {
 	if err != nil {
 		return err
 	}
-	text := entry.Response.Content.Text
+	text := string(entry.Response.Content.Text)
 	if entry.Response.Content.Encoding == "base64" {
 		decoded, err := base64.StdEncoding.DecodeString(text)
 		if err == nil {
@@ -1399,15 +1393,11 @@ func (e *Engine) cmdCookie() script.Cmd {
 }
 
 func (e *Engine) cookieGet(args []string) error {
-	var cookies []*network.Cookie
-	err := chromedp.Run(e.browser.Context(), chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		cookies, err = network.GetCookies().Do(ctx)
-		return err
-	}))
+	res, err := chromedp.Call(e.browser.Context(), network.GetCookies, network.GetCookiesParams{})
 	if err != nil {
 		return fmt.Errorf("cookie get: %w", err)
 	}
+	cookies := res.Cookies
 	if len(args) == 0 {
 		data, err := json.MarshalIndent(cookies, "", "  ")
 		if err != nil {
@@ -1429,16 +1419,19 @@ func (e *Engine) cookieSet(args []string) error {
 	if len(args) < 2 || len(args) > 4 {
 		return fmt.Errorf("cookie set requires name value [domain] [path]")
 	}
-	var loc string
-	_ = chromedp.Run(e.browser.Context(), chromedp.Location(&loc))
-	cmd := network.SetCookie(args[0], args[1]).WithURL(loc)
+	loc, _ := chromedp.Run(e.browser.Context(), chromedp.Location())
+	params := network.SetCookieParams{
+		Name:  args[0],
+		Value: args[1],
+		URL:   loc,
+	}
 	if len(args) >= 3 {
-		cmd = cmd.WithDomain(args[2])
+		params.Domain = args[2]
 	}
 	if len(args) == 4 {
-		cmd = cmd.WithPath(args[3])
+		params.Path = args[3]
 	}
-	if err := chromedp.Run(e.browser.Context(), cmd); err != nil {
+	if _, err := chromedp.Call(e.browser.Context(), network.SetCookie, params); err != nil {
 		return fmt.Errorf("cookie set: %w", err)
 	}
 	return nil
@@ -1447,11 +1440,15 @@ func (e *Engine) cookieSet(args []string) error {
 func (e *Engine) cookieClear(args []string) error {
 	switch len(args) {
 	case 0:
-		return chromedp.Run(e.browser.Context(), network.ClearBrowserCookies())
+		_, err := chromedp.Call(e.browser.Context(), network.ClearBrowserCookies, cdp.Empty{})
+		return err
 	case 1:
-		var loc string
-		_ = chromedp.Run(e.browser.Context(), chromedp.Location(&loc))
-		return chromedp.Run(e.browser.Context(), network.DeleteCookies(args[0]).WithURL(loc))
+		loc, _ := chromedp.Run(e.browser.Context(), chromedp.Location())
+		_, err := chromedp.Call(e.browser.Context(), network.DeleteCookies, network.DeleteCookiesParams{
+			Name: args[0],
+			URL:  loc,
+		})
+		return err
 	default:
 		return fmt.Errorf("cookie clear accepts at most one cookie name")
 	}
@@ -1658,12 +1655,14 @@ func (e *Engine) cmdTag() script.Cmd {
 				e.recorder = rec
 
 				// Enable network events first
-				if err := chromedp.Run(e.browser.Context(), network.Enable()); err != nil {
+				if _, err := chromedp.Call(e.browser.Context(), network.Enable, network.EnableParams{}); err != nil {
 					return nil, fmt.Errorf("enabling network events: %w", err)
 				}
 
 				// Start recording network events
-				chromedp.ListenTarget(e.browser.Context(), e.recorder.HandleNetworkEvent(e.browser.Context()))
+				if err := chromedp.Listen(e.browser.Context(), e.recorder.HandleNetworkEvent(e.browser.Context())); err != nil {
+					return nil, fmt.Errorf("listening for network events: %w", err)
+				}
 				if e.verbose {
 					fmt.Fprintf(e.stderr, "[tag] Started HAR recording\n")
 				}
