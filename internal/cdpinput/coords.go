@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/chromedp/cdproto/input"
+	"github.com/chromedp/chromedp"
 )
 
 // ViewportPoint is a CSS-pixel coordinate in the current viewport.
@@ -57,12 +58,22 @@ func ClickAtCount(ctx context.Context, p ViewportPoint, count int) error {
 		return err
 	}
 	for i := 1; i <= count; i++ {
-		if err := input.DispatchMouseEvent(input.MousePressed, p.X, p.Y).
-			WithButton(input.Left).WithClickCount(int64(i)).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+			Type:       chromedp.MousePressed,
+			X:          p.X,
+			Y:          p.Y,
+			Button:     input.MouseButtonLeft,
+			ClickCount: int64(i),
+		}); err != nil {
 			return fmt.Errorf("mouse pressed (click %d): %w", i, err)
 		}
-		if err := input.DispatchMouseEvent(input.MouseReleased, p.X, p.Y).
-			WithButton(input.Left).WithClickCount(int64(i)).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+			Type:       chromedp.MouseReleased,
+			X:          p.X,
+			Y:          p.Y,
+			Button:     input.MouseButtonLeft,
+			ClickCount: int64(i),
+		}); err != nil {
 			return fmt.Errorf("mouse released (click %d): %w", i, err)
 		}
 	}
@@ -71,8 +82,13 @@ func ClickAtCount(ctx context.Context, p ViewportPoint, count int) error {
 
 // MouseDownAt presses the left button at a point without releasing it.
 func MouseDownAt(ctx context.Context, p ViewportPoint) error {
-	if err := input.DispatchMouseEvent(input.MousePressed, p.X, p.Y).
-		WithButton(input.Left).WithClickCount(1).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MousePressed,
+		X:          p.X,
+		Y:          p.Y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	}); err != nil {
 		return fmt.Errorf("mouse pressed: %w", err)
 	}
 	return nil
@@ -81,11 +97,15 @@ func MouseDownAt(ctx context.Context, p ViewportPoint) error {
 // MouseMoveAt moves the pointer. When held is true the move carries the left
 // button, which is what makes a page treat it as a drag rather than a hover.
 func MouseMoveAt(ctx context.Context, p ViewportPoint, held bool) error {
-	ev := input.DispatchMouseEvent(input.MouseMoved, p.X, p.Y)
-	if held {
-		ev = ev.WithButton(input.Left)
+	params := input.DispatchMouseEventParams{
+		Type: chromedp.MouseMoved,
+		X:    p.X,
+		Y:    p.Y,
 	}
-	if err := ev.Do(ctx); err != nil {
+	if held {
+		params.Button = input.MouseButtonLeft
+	}
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, params); err != nil {
 		return fmt.Errorf("mouse moved: %w", err)
 	}
 	return nil
@@ -93,8 +113,13 @@ func MouseMoveAt(ctx context.Context, p ViewportPoint, held bool) error {
 
 // MouseUpAt releases the left button at a point.
 func MouseUpAt(ctx context.Context, p ViewportPoint) error {
-	if err := input.DispatchMouseEvent(input.MouseReleased, p.X, p.Y).
-		WithButton(input.Left).WithClickCount(1).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MouseReleased,
+		X:          p.X,
+		Y:          p.Y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	}); err != nil {
 		return fmt.Errorf("mouse released: %w", err)
 	}
 	return nil

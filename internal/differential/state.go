@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // StateTracker tracks page state changes during interactions
@@ -166,15 +166,15 @@ func (st *StateTracker) CaptureCurrentState(ctx context.Context, description str
 
 	// Capture URL and title
 	if st.options.TrackURL {
-		var url, title string
-		if err := chromedp.Run(ctx,
-			chromedp.Location(&url),
-			chromedp.Title(&title),
-		); err != nil {
-			return nil, fmt.Errorf("capturing URL and title: %w", err)
+		var err error
+		state.URL, err = chromedp.Run(ctx, chromedp.Location())
+		if err != nil {
+			return nil, fmt.Errorf("capturing URL: %w", err)
 		}
-		state.URL = url
-		state.Title = title
+		state.Title, err = chromedp.Run(ctx, chromedp.Title())
+		if err != nil {
+			return nil, fmt.Errorf("capturing title: %w", err)
+		}
 	}
 
 	// Capture DOM state
@@ -256,28 +256,22 @@ func (st *StateTracker) CaptureCurrentState(ctx context.Context, description str
 
 // captureDOMState captures the current DOM state
 func (st *StateTracker) captureDOMState(ctx context.Context) (*DOMState, error) {
-	var elementCount int
-	var contentLength int
-	var innerHTML string
 
 	// Get element count
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`document.querySelectorAll('*').length`, &elementCount),
-	); err != nil {
+	elementCount, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll('*').length`))
+	if err != nil {
 		return nil, fmt.Errorf("getting element count: %w", err)
 	}
-
-	// Get content length
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`document.documentElement.innerHTML.length`, &contentLength),
-	); err != nil {
+	contentLength, err := chromedp.Run(ctx, chromedp.Evaluate[int]("document.documentElement.innerHTML.length"))
+	if err != nil {
 		return nil, fmt.Errorf("getting content length: %w", err)
 	}
 
 	// Get innerHTML for checksum
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`document.documentElement.innerHTML`, &innerHTML),
-	); err != nil {
+	innerHTML, err := chromedp.Run(ctx,
+		chromedp.Evaluate[string](`document.documentElement.innerHTML`),
+	)
+	if err != nil {
 		return nil, fmt.Errorf("getting innerHTML: %w", err)
 	}
 
@@ -289,23 +283,21 @@ func (st *StateTracker) captureDOMState(ctx context.Context) (*DOMState, error) 
 	selectors := []string{"title", "h1", "h2", "[data-testid]", "#main", ".main"}
 
 	for _, selector := range selectors {
-		var text string
-		if err := chromedp.Run(ctx,
-			chromedp.Evaluate(fmt.Sprintf(`
+		text, err := chromedp.Run(ctx,
+			chromedp.Evaluate[string](fmt.Sprintf(`
 				(function() {
 					const el = document.querySelector('%s');
 					return el ? el.textContent.trim().substring(0, 100) : '';
 				})()
-			`, selector), &text),
-		); err == nil && text != "" {
+			`, selector)),
+		)
+		if err == nil && text != "" {
 			keyElements[selector] = text
 		}
 	}
 
 	// Get visible elements
-	var visibleElements []string
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`
+	visibleElements, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`
 			Array.from(document.querySelectorAll('*')).filter(el => {
 				const rect = el.getBoundingClientRect();
 				return rect.width > 0 && rect.height > 0 && 
@@ -313,8 +305,8 @@ func (st *StateTracker) captureDOMState(ctx context.Context) (*DOMState, error) 
 					   rect.bottom <= window.innerHeight && 
 					   rect.right <= window.innerWidth;
 			}).slice(0, 20).map(el => el.tagName + (el.id ? '#' + el.id : '') + (el.className ? '.' + el.className.split(' ').join('.') : ''))
-		`, &visibleElements),
-	); err != nil {
+		`))
+	if err != nil {
 		visibleElements = []string{}
 	}
 
@@ -333,9 +325,8 @@ func (st *StateTracker) captureStorageState(ctx context.Context) (*StorageState,
 
 	// Capture localStorage
 	if st.options.TrackLocalStorage {
-		var localStorageData map[string]string
-		if err := chromedp.Run(ctx,
-			chromedp.Evaluate(`
+		localStorageData, err := chromedp.Run(ctx,
+			chromedp.Evaluate[map[string]string](`
 				(function() {
 					const data = {};
 					for (let i = 0; i < localStorage.length; i++) {
@@ -344,17 +335,17 @@ func (st *StateTracker) captureStorageState(ctx context.Context) (*StorageState,
 					}
 					return data;
 				})()
-			`, &localStorageData),
-		); err == nil {
+			`),
+		)
+		if err == nil {
 			storage.LocalStorage = localStorageData
 		}
 	}
 
 	// Capture sessionStorage
 	if st.options.TrackSessionStorage {
-		var sessionStorageData map[string]string
-		if err := chromedp.Run(ctx,
-			chromedp.Evaluate(`
+		sessionStorageData, err := chromedp.Run(ctx,
+			chromedp.Evaluate[map[string]string](`
 				(function() {
 					const data = {};
 					for (let i = 0; i < sessionStorage.length; i++) {
@@ -363,19 +354,20 @@ func (st *StateTracker) captureStorageState(ctx context.Context) (*StorageState,
 					}
 					return data;
 				})()
-			`, &sessionStorageData),
-		); err == nil {
+			`),
+		)
+		if err == nil {
 			storage.SessionStorage = sessionStorageData
 		}
 	}
 
 	// Calculate storage size
-	var storageSize int64
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`
+	storageSize, err := chromedp.Run(ctx,
+		chromedp.Evaluate[int64](`
 			JSON.stringify(localStorage).length + JSON.stringify(sessionStorage).length
-		`, &storageSize),
-	); err == nil {
+		`),
+	)
+	if err == nil {
 		storage.StorageSize = storageSize
 	}
 
@@ -384,16 +376,15 @@ func (st *StateTracker) captureStorageState(ctx context.Context) (*StorageState,
 
 // captureCookies captures browser cookies
 func (st *StateTracker) captureCookies(ctx context.Context) ([]*CookieState, error) {
-	var cookieData []map[string]interface{}
-
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`
+	cookieData, err := chromedp.Run(ctx,
+		chromedp.Evaluate[[]map[string]interface{}](`
 			document.cookie.split(';').map(cookie => {
 				const [name, value] = cookie.trim().split('=');
 				return { name: name, value: value || '' };
 			}).filter(cookie => cookie.name)
-		`, &cookieData),
-	); err != nil {
+		`),
+	)
+	if err != nil {
 		return nil, fmt.Errorf("capturing cookies: %w", err)
 	}
 
@@ -410,17 +401,16 @@ func (st *StateTracker) captureCookies(ctx context.Context) ([]*CookieState, err
 
 // captureViewport captures viewport information
 func (st *StateTracker) captureViewport(ctx context.Context) (*ViewportState, error) {
-	var viewportData map[string]interface{}
-
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`({
+	viewportData, err := chromedp.Run(ctx,
+		chromedp.Evaluate[map[string]interface{}](`({
 			width: window.innerWidth,
 			height: window.innerHeight,
 			scrollX: window.scrollX,
 			scrollY: window.scrollY,
 			deviceScale: window.devicePixelRatio
-		})`, &viewportData),
-	); err != nil {
+		})`),
+	)
+	if err != nil {
 		return nil, fmt.Errorf("capturing viewport: %w", err)
 	}
 
@@ -435,10 +425,8 @@ func (st *StateTracker) captureViewport(ctx context.Context) (*ViewportState, er
 
 // capturePerformance captures performance metrics
 func (st *StateTracker) capturePerformance(ctx context.Context) (*PerformanceState, error) {
-	var perfData map[string]interface{}
-
-	if err := chromedp.Run(ctx,
-		chromedp.Evaluate(`
+	perfData, err := chromedp.Run(ctx,
+		chromedp.Evaluate[map[string]interface{}](`
 			(function() {
 				const perf = performance.timing;
 				const memory = performance.memory || {};
@@ -450,8 +438,9 @@ func (st *StateTracker) capturePerformance(ctx context.Context) (*PerformanceSta
 					memoryUsage: memory.totalJSHeapSize || 0
 				};
 			})()
-		`, &perfData),
-	); err != nil {
+		`),
+	)
+	if err != nil {
 		return nil, fmt.Errorf("capturing performance: %w", err)
 	}
 

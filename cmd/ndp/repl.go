@@ -19,16 +19,15 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/domdebugger"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"github.com/gorilla/websocket"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/tmc/cdp/internal/sourcemap"
 	"golang.org/x/tools/txtar"
-
-	"github.com/fsnotify/fsnotify"
-	"github.com/go-sourcemap/sourcemap"
 )
 
 // REPL represents an interactive Read-Eval-Print Loop
@@ -55,7 +54,7 @@ type REPL struct {
 	scriptURLs map[string]string              // scriptID -> URL
 
 	// Workspace
-	watcher *fsnotify.Watcher
+	watcher *filePoller
 
 	// Network
 	networkEnabled bool
@@ -67,7 +66,7 @@ type REPL struct {
 
 // NewREPL creates a new REPL instance
 func NewREPL(verbose bool) *REPL {
-	watcher, _ := fsnotify.NewWatcher() // Ignore error for now, purely optional
+	watcher := newFilePoller(250 * time.Millisecond)
 
 	r := &REPL{
 		manager:    NewSessionManager(verbose),
@@ -416,30 +415,24 @@ func (r *REPL) connectToTarget(ctx context.Context, targetID string) error {
 	}
 
 	// Enable necessary domains via Chromedp for Chrome
-	err = chromedp.Run(session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			if err := runtime.Enable().Do(ctx); err != nil {
-				return err
-			}
-			_, err := debugger.Enable().Do(ctx)
-			return err
-		}),
-	)
-	if err != nil {
+	if _, err := chromedp.Call(session.ChromeCtx, runtime.Enable, cdp.Empty{}); err != nil {
+		return err
+	}
+	if _, err := chromedp.Call(session.ChromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
 		return err
 	}
 
 	fmt.Printf("Connected to %s: %s\n", target.Type, target.Title)
 
 	// Setup event listeners for Chrome
-	chromedp.ListenTarget(session.ChromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(session.ChromeCtx, func(ev any) {
 		switch ev := ev.(type) {
 		case *debugger.EventPaused:
 			r.pausedState = ev
 			fmt.Printf("\n[Debugger Paused] Reason: %s\n", ev.Reason)
 			if len(ev.CallFrames) > 0 {
 				cf := ev.CallFrames[0]
-				fmt.Printf("  at %s (%s:%d:%d)\n", cf.FunctionName, cf.Location.ScriptID, cf.Location.LineNumber+1, cf.Location.ColumnNumber+1)
+				fmt.Printf("  at %s (%s:%d:%d)\n", cf.FunctionName, cf.Location.ScriptID, cf.Location.LineNumber+1, derefInt64(cf.Location.ColumnNumber)+1)
 			}
 			fmt.Print("ndp> ")
 		case *debugger.EventResumed:
@@ -457,7 +450,9 @@ func (r *REPL) connectToTarget(ctx context.Context, targetID string) error {
 			}
 			fmt.Printf("\n[Console] %s\nndp> ", strings.Join(args, " "))
 		}
-	})
+	}); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -512,7 +507,7 @@ func (r *REPL) executeJavaScript(ctx context.Context, expression string) error {
 
 	// Raw WS path
 	if r.rawConn != nil {
-		p := runtime.Evaluate(expression)
+		p := runtime.EvaluateParams{Expression: expression}
 		b, _ := json.Marshal(p)
 		var params map[string]interface{}
 		json.Unmarshal(b, &params)
@@ -566,9 +561,11 @@ func (r *REPL) setBreakpoint(ctx context.Context, location string, condition str
 
 	// Raw WS Path
 	if r.rawConn != nil {
-		p := debugger.SetBreakpointByURL(int64(line - 1))
-		p.URLRegex = fmt.Sprintf(".*%s", file)
-		p.Condition = condition
+		p := debugger.SetBreakpointByURLParams{
+			LineNumber: int64(line - 1),
+			URLRegex:   fmt.Sprintf(".*%s", file),
+			Condition:  condition,
+		}
 		b, _ := json.Marshal(p)
 		var params map[string]interface{}
 		json.Unmarshal(b, &params)
@@ -583,22 +580,15 @@ func (r *REPL) setBreakpoint(ctx context.Context, location string, condition str
 		}
 	} else {
 		// Chrome Path
-		err = chromedp.Run(r.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				id, _, err := debugger.SetBreakpointByURL(int64(line - 1)).
-					WithURLRegex(fmt.Sprintf(".*%s", file)).
-					WithCondition(condition).
-					Do(ctx)
-				if err != nil {
-					return err
-				}
-				bId = string(id)
-				return nil
-			}),
-		)
+		bpRes, err := chromedp.Call(r.session.ChromeCtx, debugger.SetBreakpointByURL, debugger.SetBreakpointByURLParams{
+			LineNumber: int64(line - 1),
+			URLRegex:   fmt.Sprintf(".*%s", file),
+			Condition:  condition,
+		})
 		if err != nil {
 			return err
 		}
+		bId = string(bpRes.BreakpointID)
 	}
 
 	fmt.Printf("Breakpoint set: %s at %s:%d\n", bId, file, line)
@@ -613,7 +603,7 @@ func (r *REPL) setXHRBreakpoint(ctx context.Context, urlPattern string) error {
 
 	// Raw WS Path
 	if r.rawConn != nil {
-		p := domdebugger.SetXHRBreakpoint(urlPattern)
+		p := domdebugger.SetXHRBreakpointParams{URL: urlPattern}
 		b, _ := json.Marshal(p)
 		var params map[string]interface{}
 		json.Unmarshal(b, &params)
@@ -623,10 +613,9 @@ func (r *REPL) setXHRBreakpoint(ctx context.Context, urlPattern string) error {
 			return err
 		}
 	} else {
-		err := chromedp.Run(r.session.ChromeCtx,
-			domdebugger.SetXHRBreakpoint(urlPattern),
-		)
-		if err != nil {
+		if _, err := chromedp.Call(r.session.ChromeCtx, domdebugger.SetXHRBreakpoint, domdebugger.SetXHRBreakpointParams{
+			URL: urlPattern,
+		}); err != nil {
 			return err
 		}
 	}
@@ -821,7 +810,8 @@ func (r *REPL) printBacktrace() {
 	frames := r.pausedState.CallFrames
 	fmt.Printf("Stack Trace (%d frames):\n", len(frames))
 	for i, frame := range frames {
-		loc := fmt.Sprintf("%s:%d:%d", frame.Location.ScriptID, frame.Location.LineNumber+1, frame.Location.ColumnNumber+1)
+		colNum := derefInt64(frame.Location.ColumnNumber)
+		loc := fmt.Sprintf("%s:%d:%d", frame.Location.ScriptID, frame.Location.LineNumber+1, colNum+1)
 
 		// Attempt source map resolution
 		r.mu.Lock()
@@ -830,7 +820,7 @@ func (r *REPL) printBacktrace() {
 
 		if ok {
 			// CDP lines are 0-based; the sourcemap consumer's are 1-based.
-			source, name, line, col, ok := consumer.Source(int(frame.Location.LineNumber)+1, int(frame.Location.ColumnNumber))
+			source, name, line, col, ok := consumer.Source(int(frame.Location.LineNumber)+1, int(colNum))
 			if ok {
 				sourceLoc := fmt.Sprintf("%s:%d:%d", source, line, col)
 				if name != "" {
@@ -892,12 +882,13 @@ func (r *REPL) printScopeContent(ctx context.Context, scope *debugger.Scope, lab
 	}
 
 	var props []*runtime.PropertyDescriptor
-	var err error
 
 	// Raw WS Path
 	if r.rawConn != nil {
-		p := runtime.GetProperties(scope.Object.ObjectID)
-		p.OwnProperties = true
+		p := runtime.GetPropertiesParams{
+			ObjectID:      scope.Object.ObjectID,
+			OwnProperties: new(true),
+		}
 		b, _ := json.Marshal(p)
 		var params map[string]interface{}
 		json.Unmarshal(b, &params)
@@ -913,18 +904,14 @@ func (r *REPL) printScopeContent(ctx context.Context, scope *debugger.Scope, lab
 		}
 	} else {
 		// Chrome Path
-		err = chromedp.Run(r.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				res, _, _, _, err := runtime.GetProperties(scope.Object.ObjectID).
-					WithOwnProperties(true).
-					Do(ctx)
-				props = res
-				return err
-			}),
-		)
+		res, err := chromedp.Call(r.session.ChromeCtx, runtime.GetProperties, runtime.GetPropertiesParams{
+			ObjectID:      scope.Object.ObjectID,
+			OwnProperties: new(true),
+		})
 		if err != nil {
 			return err
 		}
+		props = res.Result
 	}
 
 	fmt.Printf("%s:\n", label)
@@ -1086,7 +1073,7 @@ func (r *REPL) handleEvent(method string, params interface{}) {
 		fmt.Printf("\n[Debugger Paused] Reason: %s\n", ev.Reason)
 		if len(ev.CallFrames) > 0 {
 			cf := ev.CallFrames[0]
-			fmt.Printf("  at %s (%s:%d:%d)\n", cf.FunctionName, cf.Location.ScriptID, cf.Location.LineNumber+1, cf.Location.ColumnNumber+1)
+			fmt.Printf("  at %s (%s:%d:%d)\n", cf.FunctionName, cf.Location.ScriptID, cf.Location.LineNumber+1, derefInt64(cf.Location.ColumnNumber)+1)
 		}
 		fmt.Print("ndp> ")
 
@@ -1265,26 +1252,11 @@ func (r *REPL) watchLoop() {
 		return
 	}
 	defer r.watcher.Close()
-	for {
-		select {
-		case event, ok := <-r.watcher.Events:
-			if !ok {
-				return
-			}
-			if event.Has(fsnotify.Write) {
-				if r.verbose {
-					fmt.Printf("File changed: %s\n", event.Name)
-				}
-				r.reloadScript(event.Name)
-			}
-		case err, ok := <-r.watcher.Errors:
-			if !ok {
-				return
-			}
-			if r.verbose {
-				fmt.Printf("Watcher error: %v\n", err)
-			}
+	for name := range r.watcher.Events() {
+		if r.verbose {
+			fmt.Printf("File changed: %s\n", name)
 		}
+		r.reloadScript(name)
 	}
 }
 
@@ -1393,16 +1365,14 @@ func (r *REPL) toggleNetwork(ctx context.Context, args []string) error {
 		}
 	} else if r.session != nil {
 		// Chrome path
-		err := chromedp.Run(r.session.ChromeCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				if enable {
-					return network.Enable().Do(ctx)
-				}
-				return network.Disable().Do(ctx)
-			}),
-		)
-		if err != nil {
-			return err
+		if enable {
+			if _, err := chromedp.Call(r.session.ChromeCtx, network.Enable, network.EnableParams{}); err != nil {
+				return err
+			}
+		} else {
+			if _, err := chromedp.Call(r.session.ChromeCtx, network.Disable, cdp.Empty{}); err != nil {
+				return err
+			}
 		}
 	}
 

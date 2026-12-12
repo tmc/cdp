@@ -9,9 +9,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var (
@@ -54,11 +55,11 @@ func runNetworkMonitor(ctx context.Context, tabID string) error {
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 
 	// Enable Network domain
-	if err := chromedp.Run(debugger.chromeCtx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(debugger.chromeCtx, network.Enable, network.EnableParams{}); err != nil {
 		return fmt.Errorf("failed to enable network: %w", err)
 	}
 
-	var actions []chromedp.Action
+	var actions []chromedp.Action[chromedp.Void]
 
 	// Apply Throttling
 	if networkThrottle != "" {
@@ -88,20 +89,33 @@ func runNetworkMonitor(ctx context.Context, tabID string) error {
 
 		if networkThrottle == "offline" || latency > 0 {
 			log.Printf("Applying throttle: %s", networkThrottle)
-			actions = append(actions, network.OverrideNetworkState(offline, latency, downloadThroughput, uploadThroughput))
+			actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				_, err := cdp.Call(ctx, t, network.OverrideNetworkState, network.OverrideNetworkStateParams{
+					Offline:            offline,
+					Latency:            latency,
+					DownloadThroughput: downloadThroughput,
+					UploadThroughput:   uploadThroughput,
+				})
+				return err
+			}))
 		}
 	}
 
 	// Apply Blocking
 	if networkBlock != "" {
 		log.Printf("Blocking URLs matching: %s", networkBlock)
-		actions = append(actions, network.SetBlockedURLs().WithURLPatterns([]*network.BlockPattern{
-			{URLPattern: networkBlock, Block: true},
+		actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			_, err := cdp.Call(ctx, t, network.SetBlockedURLs, network.SetBlockedURLsParams{
+				URLPatterns: []*network.BlockPattern{
+					{URLPattern: networkBlock, Block: true},
+				},
+			})
+			return err
 		}))
 	}
 
 	if len(actions) > 0 {
-		if err := chromedp.Run(debugger.chromeCtx, actions...); err != nil {
+		if err := chromedp.Do(debugger.chromeCtx, actions...); err != nil {
 			return fmt.Errorf("failed to apply network conditions: %w", err)
 		}
 	}
@@ -109,7 +123,7 @@ func runNetworkMonitor(ctx context.Context, tabID string) error {
 	log.Println("Monitoring network traffic... Press Ctrl+C to stop.")
 
 	// Event listener loop
-	chromedp.ListenTarget(debugger.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debugger.chromeCtx, func(ev any) {
 		switch e := ev.(type) {
 		case *network.EventRequestWillBeSent:
 			printEvent("request", e)
@@ -118,7 +132,9 @@ func runNetworkMonitor(ctx context.Context, tabID string) error {
 		case *network.EventLoadingFailed:
 			printEvent("failed", e)
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for network events: %w", err)
+	}
 
 	// Wait for signal
 	<-sigs

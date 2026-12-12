@@ -1,7 +1,6 @@
 package cdpscripttest
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 
@@ -128,13 +127,17 @@ func NetworkEmulate() script.Cmd {
 				if hasQueue {
 					conditions.PacketQueueLength = queue
 				}
-				err = chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					if _, err := network.EmulateNetworkConditionsByRule([]*network.Conditions{conditions}).Do(ctx); err != nil {
-						return err
-					}
-					return network.OverrideNetworkState(false, latency, down, up).Do(ctx)
-				}))
-				if err != nil {
+				if _, err := chromedp.Call(cs.cdpCtx, network.EmulateNetworkConditionsByRule, network.EmulateNetworkConditionsByRuleParams{
+					MatchedNetworkConditions: []*network.Conditions{conditions},
+				}); err != nil {
+					return "", "", err
+				}
+				if _, err := chromedp.Call(cs.cdpCtx, network.OverrideNetworkState, network.OverrideNetworkStateParams{
+					Offline:            false,
+					Latency:            latency,
+					DownloadThroughput: down,
+					UploadThroughput:   up,
+				}); err != nil {
 					return "", "", err
 				}
 				return "", "", nil
@@ -161,17 +164,21 @@ func NetworkEmulateClear() script.Cmd {
 				return nil, err
 			}
 			return func(s *script.State) (stdout, stderr string, err error) {
-				err = chromedp.Run(cs.cdpCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					reset := &network.Conditions{
-						DownloadThroughput: -1,
-						UploadThroughput:   -1,
-					}
-					if _, err := network.EmulateNetworkConditionsByRule([]*network.Conditions{reset}).Do(ctx); err != nil {
-						return err
-					}
-					return network.OverrideNetworkState(false, 0, -1, -1).Do(ctx)
-				}))
-				if err != nil {
+				reset := &network.Conditions{
+					DownloadThroughput: -1,
+					UploadThroughput:   -1,
+				}
+				if _, err := chromedp.Call(cs.cdpCtx, network.EmulateNetworkConditionsByRule, network.EmulateNetworkConditionsByRuleParams{
+					MatchedNetworkConditions: []*network.Conditions{reset},
+				}); err != nil {
+					return "", "", err
+				}
+				if _, err := chromedp.Call(cs.cdpCtx, network.OverrideNetworkState, network.OverrideNetworkStateParams{
+					Offline:            false,
+					Latency:            0,
+					DownloadThroughput: -1,
+					UploadThroughput:   -1,
+				}); err != nil {
 					return "", "", err
 				}
 				return "", "", nil

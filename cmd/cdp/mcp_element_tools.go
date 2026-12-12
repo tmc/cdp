@@ -11,7 +11,7 @@ import (
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- find_element tool ---
@@ -139,7 +139,7 @@ func registerElementQueryTools(server *mcp.Server, s *mcpSession) {
 
 		var info elementInfo
 		if backendID != 0 {
-			err = chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+			err = chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				return getElementByBackendID(ctx, backendID, &info)
 			}))
 		} else {
@@ -170,7 +170,7 @@ func registerElementQueryTools(server *mcp.Server, s *mcpSession) {
 
 		var state elementState
 		if backendID != 0 {
-			err = chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+			err = chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				return checkElementByBackendID(ctx, backendID, &state)
 			}))
 		} else {
@@ -191,10 +191,11 @@ func registerElementQueryTools(server *mcp.Server, s *mcpSession) {
 }
 
 func getElementByBackendID(ctx context.Context, backendID cdp.BackendNodeID, info *elementInfo) error {
-	node, err := dom.DescribeNode().WithBackendNodeID(backendID).Do(ctx)
+	descRes, err := chromedp.Call(ctx, dom.DescribeNode, dom.DescribeNodeParams{BackendNodeID: backendID})
 	if err != nil {
 		return fmt.Errorf("describe node: %w", err)
 	}
+	node := descRes.Node
 	info.TagName = node.NodeName
 
 	attrs := make(map[string]string)
@@ -203,11 +204,11 @@ func getElementByBackendID(ctx context.Context, backendID cdp.BackendNodeID, inf
 	}
 	info.Attributes = attrs
 
-	obj, err := dom.ResolveNode().WithBackendNodeID(backendID).Do(ctx)
-	if err == nil && obj.ObjectID != "" {
+	resolveRes, err := chromedp.Call(ctx, dom.ResolveNode, dom.ResolveNodeParams{BackendNodeID: backendID})
+	if err == nil && resolveRes.Object != nil && resolveRes.Object.ObjectID != "" {
 		var result map[string]any
 		js := `function() { return {text: this.textContent || '', value: this.value || ''}; }`
-		if err := callFunctionOn(ctx, obj.ObjectID, js, &result); err == nil {
+		if err := callFunctionOn(ctx, resolveRes.Object.ObjectID, js, &result); err == nil {
 			if t, ok := result["text"].(string); ok {
 				info.Text = strings.TrimSpace(t)
 			}
@@ -217,8 +218,9 @@ func getElementByBackendID(ctx context.Context, backendID cdp.BackendNodeID, inf
 		}
 	}
 
-	model, err := dom.GetBoxModel().WithBackendNodeID(backendID).Do(ctx)
-	if err == nil && model != nil {
+	boxRes, err := chromedp.Call(ctx, dom.GetBoxModel, dom.GetBoxModelParams{BackendNodeID: backendID})
+	if err == nil && boxRes.Model != nil {
+		model := boxRes.Model
 		info.BoundingBox = &boxModel{
 			X:      float64(model.Content[0]),
 			Y:      float64(model.Content[1]),
@@ -246,8 +248,8 @@ func getElementBySelector(ctx context.Context, selector string, info *elementInf
 		};
 	})()`, selector)
 
-	var result any
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[any](js))
+	if err != nil {
 		return fmt.Errorf("evaluate: %w", err)
 	}
 	if result == nil {
@@ -272,15 +274,18 @@ func getElementBySelector(ctx context.Context, selector string, info *elementInf
 }
 
 func checkElementByBackendID(ctx context.Context, backendID cdp.BackendNodeID, state *elementState) error {
-	axNodes, err := accessibility.GetPartialAXTree().WithBackendNodeID(backendID).WithFetchRelatives(false).Do(ctx)
+	axRes, err := chromedp.Call(ctx, accessibility.GetPartialAXTree, accessibility.GetPartialAXTreeParams{
+		BackendNodeID:  backendID,
+		FetchRelatives: new(false),
+	})
 	if err != nil {
 		state.Exists = false
 		return nil
 	}
 	state.Exists = true
 
-	if len(axNodes) > 0 {
-		n := axNodes[0]
+	if len(axRes.Nodes) > 0 {
+		n := axRes.Nodes[0]
 		state.Focused = axPropertyBool(n.Properties, accessibility.PropertyNameFocused)
 		state.Enabled = !axPropertyBool(n.Properties, accessibility.PropertyNameDisabled)
 		state.Visible = !n.Ignored
@@ -304,8 +309,8 @@ func checkElementBySelector(ctx context.Context, selector string, state *element
 		};
 	})()`, selector)
 
-	var result any
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[any](js))
+	if err != nil {
 		return fmt.Errorf("evaluate: %w", err)
 	}
 	if result == nil {
@@ -327,12 +332,16 @@ func checkElementBySelector(ctx context.Context, selector string, state *element
 
 // callFunctionOn calls a JS function on a remote object and unmarshals the result.
 func callFunctionOn(ctx context.Context, objectID runtime.RemoteObjectID, fn string, result any) error {
-	obj, _, err := runtime.CallFunctionOn(fn).WithObjectID(objectID).WithReturnByValue(true).Do(ctx)
+	res, err := chromedp.Call(ctx, runtime.CallFunctionOn, runtime.CallFunctionOnParams{
+		FunctionDeclaration: fn,
+		ObjectID:            objectID,
+		ReturnByValue:       new(true),
+	})
 	if err != nil {
 		return err
 	}
-	if len(obj.Value) == 0 {
+	if res.Result == nil || len(res.Result.Value) == 0 {
 		return nil
 	}
-	return json.Unmarshal(obj.Value, result)
+	return json.Unmarshal(res.Result.Value, result)
 }

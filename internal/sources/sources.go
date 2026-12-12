@@ -24,7 +24,7 @@ import (
 	"github.com/chromedp/cdproto/css"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/page"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/scrub"
 	"github.com/tmc/cdp/internal/sitegroup"
 )
@@ -118,7 +118,7 @@ func (c *Collector) SetGroupByPage(enabled bool) {
 // scriptParsed and styleSheetAdded events. It also starts a background
 // goroutine for incremental source capture (fetch + write as events arrive).
 //
-// Callers must register HandleEvent via chromedp.ListenTarget on the
+// Callers must register HandleEvent via chromedp.Listen on the
 // long-lived browser context BEFORE calling Enable; otherwise the burst
 // of scriptParsed events that fires for already-parsed scripts (the
 // only signal an attach-mode session ever sees for an idle, fully-loaded
@@ -138,15 +138,7 @@ func (c *Collector) Enable(ctx context.Context) error {
 	c.mu.Unlock()
 	go c.backgroundFetcher()
 
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		if _, err := debugger.Enable().Do(ctx); err != nil {
-			return fmt.Errorf("enable debugger: %w", err)
-		}
-		if err := css.Enable().Do(ctx); err != nil {
-			return fmt.Errorf("enable css: %w", err)
-		}
-		return nil
-	})); err != nil {
+	if err := c.AttachToTarget(ctx); err != nil {
 		// Roll back so Close() doesn't double-close and so a retry by the
 		// caller starts from a clean slate.
 		c.mu.Lock()
@@ -173,26 +165,24 @@ func (c *Collector) Enable(ctx context.Context) error {
 // AttachToTarget enables Debugger and CSS on a new target context, so the
 // scriptParsed and styleSheetAdded events for that target's already-parsed
 // scripts are replayed. Use this after switching to a new target via
-// chromedp.NewContext(parent, chromedp.WithExistingTarget(...)) to receive events
+// chromedp.NewContext(parent, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel()) to receive events
 // from the new target's session.
 //
 // Callers must register a per-target listener via
-// chromedp.ListenTarget(ctx, c.Listener(ctx)) on the new target ctx BEFORE
+// chromedp.Listen(ctx, c.Listener(ctx)) on the new target ctx BEFORE
 // calling AttachToTarget. chromedp listeners are bound to a specific
 // target's session, and the replay burst from Debugger.enable is
 // single-shot. The Listener closure carries the ctx so the background
 // fetcher uses the right session for GetScriptSource (ScriptIDs are
 // per-session, not globally unique).
 func (c *Collector) AttachToTarget(ctx context.Context) error {
-	return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		if _, err := debugger.Enable().Do(ctx); err != nil {
-			return fmt.Errorf("enable debugger: %w", err)
-		}
-		if err := css.Enable().Do(ctx); err != nil {
-			return fmt.Errorf("enable css: %w", err)
-		}
-		return nil
-	}))
+	if _, err := chromedp.Call(ctx, debugger.Enable, debugger.EnableParams{}); err != nil {
+		return fmt.Errorf("enable debugger: %w", err)
+	}
+	if _, err := chromedp.Call(ctx, css.Enable, cdp.Empty{}); err != nil {
+		return fmt.Errorf("enable css: %w", err)
+	}
+	return nil
 }
 
 // Close stops the background fetcher goroutine. Safe to call multiple times.
@@ -268,12 +258,8 @@ func (c *Collector) fetchAndWriteScript(item fetchItem) {
 	c.mu.Unlock()
 	opCtx, done := c.operationContext(ctx, fetchContext)
 	defer done()
-	var src string
-	err := chromedp.Run(opCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		src, _, err = debugger.GetScriptSource(item.scriptID).Do(ctx)
-		return err
-	}))
+	res, err := chromedp.Call(opCtx, debugger.GetScriptSource, debugger.GetScriptSourceParams{ScriptID: item.scriptID})
+	src := res.ScriptSource
 	if err != nil {
 		if c.verbose {
 			log.Printf("sources: incremental get script %s: %v", item.url, err)
@@ -302,12 +288,8 @@ func (c *Collector) fetchAndWriteStyle(item fetchItem) {
 	c.mu.Unlock()
 	opCtx, done := c.operationContext(ctx, fetchContext)
 	defer done()
-	var text string
-	err := chromedp.Run(opCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		text, err = css.GetStyleSheetText(item.styleSheetID).Do(ctx)
-		return err
-	}))
+	res, err := chromedp.Call(opCtx, css.GetStyleSheetText, css.GetStyleSheetTextParams{StyleSheetID: item.styleSheetID})
+	text := res.Text
 	if err != nil {
 		if c.verbose {
 			log.Printf("sources: incremental get stylesheet %s: %v", item.url, err)
@@ -376,7 +358,7 @@ func debugLogf(format string, args ...any) {
 }
 
 // Listener returns an event-handler closure bound to ctx. Pass the result
-// to chromedp.ListenTarget. The closure tags every queued fetchItem with
+// to chromedp.Listen. The closure tags every queued fetchItem with
 // ctx so the background fetcher uses that target's session for
 // Debugger.GetScriptSource and CSS.GetStyleSheetText (both are scoped to
 // the session that emitted the event — ScriptIDs/StyleSheetIDs are not
@@ -480,46 +462,47 @@ func (c *Collector) CaptureAll(ctx context.Context) error {
 	c.mu.Unlock()
 
 	var firstErr error
-	return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		for _, s := range scripts {
-			if skipURL(s.URL) {
-				continue
-			}
-			opCtx, done := c.operationContext(ctx, nil)
-			src, _, err := debugger.GetScriptSource(s.ScriptID).Do(opCtx)
-			done()
-			if err != nil {
-				if c.verbose {
-					log.Printf("sources: get script %s (%s): %v", s.ScriptID, s.URL, err)
-				}
-				if firstErr == nil {
-					firstErr = fmt.Errorf("get script source %s: %w", s.URL, err)
-				}
-				continue
-			}
-			s.Source = src
+	if err := chromedp.Do(ctx); err != nil {
+		return err
+	}
+	for _, s := range scripts {
+		if skipURL(s.URL) {
+			continue
 		}
+		opCtx, done := c.operationContext(ctx, nil)
+		res, err := chromedp.Call(opCtx, debugger.GetScriptSource, debugger.GetScriptSourceParams{ScriptID: s.ScriptID})
+		done()
+		if err != nil {
+			if c.verbose {
+				log.Printf("sources: get script %s (%s): %v", s.ScriptID, s.URL, err)
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("get script source %s: %w", s.URL, err)
+			}
+			continue
+		}
+		s.Source = res.ScriptSource
+	}
 
-		for _, s := range styles {
-			if skipURL(s.URL) {
-				continue
-			}
-			opCtx, done := c.operationContext(ctx, nil)
-			text, err := css.GetStyleSheetText(s.StyleSheetID).Do(opCtx)
-			done()
-			if err != nil {
-				if c.verbose {
-					log.Printf("sources: get stylesheet %s (%s): %v", s.StyleSheetID, s.URL, err)
-				}
-				if firstErr == nil {
-					firstErr = fmt.Errorf("get stylesheet source %s: %w", s.URL, err)
-				}
-				continue
-			}
-			s.Source = text
+	for _, s := range styles {
+		if skipURL(s.URL) {
+			continue
 		}
-		return firstErr
-	}))
+		opCtx, done := c.operationContext(ctx, nil)
+		res, err := chromedp.Call(opCtx, css.GetStyleSheetText, css.GetStyleSheetTextParams{StyleSheetID: s.StyleSheetID})
+		done()
+		if err != nil {
+			if c.verbose {
+				log.Printf("sources: get stylesheet %s (%s): %v", s.StyleSheetID, s.URL, err)
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("get stylesheet source %s: %w", s.URL, err)
+			}
+			continue
+		}
+		s.Source = res.Text
+	}
+	return firstErr
 }
 
 // WriteToDisk writes all captured sources to the output directory.

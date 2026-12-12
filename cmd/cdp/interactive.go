@@ -21,7 +21,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/coverage"
 	"github.com/tmc/cdp/internal/sourcemap"
 	"github.com/tmc/cdp/internal/sources"
@@ -132,7 +132,7 @@ func (im *InteractiveMode) attachSourceCollector(ctx context.Context) {
 	if im.sourceCollector == nil {
 		return
 	}
-	chromedp.ListenTarget(ctx, im.sourceCollector.Listener(ctx))
+	_ = chromedp.Listen(ctx, im.sourceCollector.Listener(ctx))
 	if err := im.sourceCollector.AttachToTarget(ctx); err != nil && im.verbose {
 		log.Printf("Warning: source capture target attach: %v", err)
 	}
@@ -392,7 +392,9 @@ func (im *InteractiveMode) coverageStart(ctx context.Context) error {
 		return fmt.Errorf("coverage already running")
 	}
 	c := coverage.New(im.verbose)
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(c.Start)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+		return c.Start(ctx)
+	})); err != nil {
 		return fmt.Errorf("start coverage: %w", err)
 	}
 	im.coverageCollector = c
@@ -599,6 +601,9 @@ type terminalShellReader struct {
 	oldState *term.State
 	history  *[]string
 	complete func(string) []string
+	enterRaw func() error
+	exitRaw  func() error
+	suspend  func() error
 }
 
 func newShellReader(in *os.File, out io.Writer, history *[]string, complete func(string) []string) (shellReader, error) {
@@ -626,6 +631,9 @@ func (r *terminalShellReader) Close() error {
 }
 
 func (r *terminalShellReader) makeRaw() error {
+	if r.enterRaw != nil {
+		return r.enterRaw()
+	}
 	if r.oldState != nil {
 		return nil
 	}
@@ -638,12 +646,22 @@ func (r *terminalShellReader) makeRaw() error {
 }
 
 func (r *terminalShellReader) restoreTerminal() error {
+	if r.exitRaw != nil {
+		return r.exitRaw()
+	}
 	if r.oldState == nil {
 		return nil
 	}
 	err := term.Restore(int(r.in.Fd()), r.oldState)
 	r.oldState = nil
 	return err
+}
+
+func (r *terminalShellReader) suspendSelf() error {
+	if r.suspend != nil {
+		return r.suspend()
+	}
+	return suspendProcess()
 }
 
 func (r *terminalShellReader) ReadCommand(prompt string, cont func(string) bool) (string, error) {
@@ -694,6 +712,16 @@ func (r *terminalShellReader) readPhysicalLine(prompt string) (string, error) {
 				fmt.Fprint(r.out, "\r\n")
 				return "", io.EOF
 			}
+		case 0x1a: // Ctrl-Z
+			fmt.Fprint(r.out, "\r\n")
+			_ = r.restoreTerminal()
+			if err := r.suspendSelf(); err != nil {
+				return "", err
+			}
+			if err := r.makeRaw(); err != nil {
+				return "", err
+			}
+			r.redrawLine(prompt, buf, pos)
 		case 0x01: // Ctrl-A
 			pos = 0
 			r.redrawLine(prompt, buf, pos)
@@ -924,7 +952,7 @@ func (im *InteractiveMode) Run() error {
 		im.sourceCollector.Close() // drain background goroutine
 		captureDone := make(chan error, 1)
 		go func() {
-			captureDone <- chromedp.Run(im.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+			captureDone <- chromedp.Do(im.ctx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				return im.sourceCollector.CaptureAll(ctx)
 			}))
 		}()
@@ -1188,7 +1216,7 @@ func (im *InteractiveMode) newTab(url string) {
 	tabCtx, _ := chromedp.NewContext(im.browserCtx)
 	im.attachSourceCollector(tabCtx)
 	im.attachRecorderToTab(tabCtx)
-	if err := chromedp.Run(tabCtx, chromedp.Navigate(url)); err != nil {
+	if err := chromedp.Do(tabCtx, chromedp.Navigate(url)); err != nil {
 		fmt.Printf("Error creating tab: %v\n", err)
 		return
 	}
@@ -1236,9 +1264,9 @@ func (im *InteractiveMode) switchTab(selector string) {
 		return
 	}
 
-	tabCtx, _ := chromedp.NewContext(im.browserCtx, chromedp.WithExistingTarget(targetInfo.TargetID))
+	tabCtx, _ := chromedp.NewContext(im.browserCtx, chromedp.WithTargetID(targetInfo.TargetID), chromedp.WithDetachOnCancel())
 	// Run a no-op to attach to the target.
-	if err := chromedp.Run(tabCtx); err != nil {
+	if err := chromedp.Do(tabCtx); err != nil {
 		fmt.Printf("Error switching to tab: %v\n", err)
 		return
 	}
@@ -1484,7 +1512,7 @@ func (n *navigationProgress) listen(ctx context.Context) {
 	if n == nil {
 		return
 	}
-	chromedp.ListenTarget(ctx, func(ev interface{}) {
+	_ = chromedp.Listen(ctx, func(ev interface{}) {
 		switch e := ev.(type) {
 		case *network.EventRequestWillBeSent:
 			n.mu.Lock()
@@ -1765,12 +1793,12 @@ func (im *InteractiveMode) navigate(ctx context.Context, args []string, nav *nav
 	if cdpContext == nil || cdpContext.Target == nil {
 		return errors.New("browser target unavailable")
 	}
-	_, _, errorText, _, err := page.Navigate(args[0]).Do(cdp.WithExecutor(ctx, cdpContext.Target))
+	res, err := cdp.Call(ctx, cdpContext.Target, page.Navigate, page.NavigateParams{URL: args[0]})
 	if err != nil {
 		return err
 	}
-	if errorText != "" {
-		return fmt.Errorf("page load error %s", errorText)
+	if res.ErrorText != "" {
+		return fmt.Errorf("page load error %s", res.ErrorText)
 	}
 	if nav == nil {
 		return nil

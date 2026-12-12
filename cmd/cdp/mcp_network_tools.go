@@ -14,7 +14,7 @@ import (
 	cdpbrowser "github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/network"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // networkEntry represents a captured network request/response pair.
@@ -55,8 +55,8 @@ func (nc *networkCollector) handleEvent(ev any) {
 	case *network.EventRequestWillBeSent:
 		id := string(e.RequestID)
 		ts := ""
-		if e.Timestamp != nil {
-			ts = time.Time(*e.Timestamp).Format(time.RFC3339Nano)
+		if e.Timestamp != 0 {
+			ts = time.Unix(0, int64(float64(e.Timestamp)*float64(time.Second))).Format(time.RFC3339Nano)
 		}
 		headers := make(map[string]string)
 		if e.Request.Headers != nil {
@@ -94,11 +94,12 @@ func (nc *networkCollector) handleEvent(ev any) {
 		}
 		entry.Finished = true
 		entry.Size = e.EncodedDataLength
-		if e.Timestamp != nil {
+		if e.Timestamp != 0 {
 			// Compute duration from request timestamp.
 			if entry.Timestamp != "" {
 				if start, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {
-					entry.Duration = float64(time.Time(*e.Timestamp).Sub(start).Milliseconds())
+					end := time.Unix(0, int64(float64(e.Timestamp)*float64(time.Second)))
+					entry.Duration = float64(end.Sub(start).Milliseconds())
 				}
 			}
 		}
@@ -195,10 +196,13 @@ func registerNetworkTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		monitor := newAllTabsMonitor(browserCtx, false, func(targetCtx context.Context) error {
-			chromedp.ListenTarget(targetCtx, nc.handleEvent)
-			return chromedp.Run(targetCtx, network.Enable())
+			if err := chromedp.Listen(targetCtx, nc.handleEvent); err != nil {
+				return err
+			}
+			_, err := chromedp.Call(targetCtx, network.Enable, network.EnableParams{})
+			return err
 		})
-		chromedp.ListenBrowser(browserCtx, nc.handleEvent)
+		_ = chromedp.ListenBrowser(browserCtx, nc.handleEvent)
 		s.mu.Lock()
 		outputDir := s.outputDir
 		s.mu.Unlock()
@@ -212,11 +216,11 @@ func registerNetworkTools(server *mcp.Server, s *mcpSession) {
 		if err := os.MkdirAll(downloadDir, 0o755); err != nil {
 			return nil, nil, fmt.Errorf("start_network_log: create download directory: %w", err)
 		}
-		if err := chromedp.Run(browserCtx,
-			cdpbrowser.SetDownloadBehavior(cdpbrowser.SetDownloadBehaviorBehaviorAllow).
-				WithDownloadPath(downloadDir).
-				WithEventsEnabled(true),
-		); err != nil {
+		if _, err := chromedp.CallBrowser(browserCtx, cdpbrowser.SetDownloadBehavior, cdpbrowser.SetDownloadBehaviorParams{
+			Behavior:      cdpbrowser.SetDownloadBehaviorBehaviorAllow,
+			DownloadPath:  downloadDir,
+			EventsEnabled: new(true),
+		}); err != nil {
 			s.mu.Lock()
 			s.networkLog = nil
 			s.mu.Unlock()

@@ -2,7 +2,6 @@ package recorder
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"log"
 	"sync"
@@ -182,17 +181,9 @@ func buildWSMessage(dir string, frame *network.WebSocketFrame) wsMessage {
 	switch opcode {
 	case 1:
 		// Text frame — payloadData is utf-8.
-		msg.Data = frame.PayloadData
+		msg.Data = string(frame.PayloadData)
 	default:
-		// Binary / control frame — payloadData is already base64 from CDP.
-		// Decode to measure original size, then re-encode (truncated if needed)
-		// so consumers always see canonical base64.
-		raw, err := base64.StdEncoding.DecodeString(frame.PayloadData)
-		if err != nil {
-			// Fall back to the raw string; size is best-effort.
-			msg.Data = frame.PayloadData
-			break
-		}
+		raw := frame.PayloadData
 		if len(raw) > wsBinaryFrameLimit {
 			msg.DataTruncatedBytes = len(raw)
 			raw = raw[:wsBinaryFrameLimit]
@@ -240,7 +231,7 @@ func (r *Recorder) streamWSEntry(c *wsConn) {
 	entry := r.buildWSEntry(c)
 	r.scrubWSEntry(entry)
 
-	jsonBytes, err := json.Marshal(entry)
+	jsonBytes, err := marshalHAR(entry)
 	if err != nil {
 		if r.verbose {
 			log.Printf("Error marshaling WS entry: %v", err)

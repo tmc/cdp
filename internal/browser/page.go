@@ -2,18 +2,18 @@ package browser
 
 import (
 	"context"
-	"fmt"
-	"time"
-
+	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
+	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
-	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // Page represents a browser page/tab with high-level interaction methods
@@ -45,7 +45,7 @@ func (b *Browser) NewPage() (*Page, error) {
 	}
 
 	// Navigate to blank page to initialize
-	if err := chromedp.Run(p.ctx, chromedp.Navigate("about:blank")); err != nil {
+	if err := chromedp.Do(p.ctx, chromedp.Navigate("about:blank")); err != nil {
 		cancel()
 		return nil, fmt.Errorf("initializing page: %w", err)
 	}
@@ -83,7 +83,7 @@ func (b *Browser) AttachToTarget(targetID string) (*Page, error) {
 	}
 
 	// Create context for the target
-	ctx, cancel := chromedp.NewContext(b.ctx, chromedp.WithExistingTarget(target.ID(targetID)))
+	ctx, cancel := chromedp.NewContext(b.ctx, chromedp.WithTargetID(target.ID(targetID)), chromedp.WithDetachOnCancel())
 
 	p := &Page{
 		ctx:      ctx,
@@ -128,16 +128,7 @@ func (b *Browser) Pages() ([]*Page, error) {
 }
 
 func (b *Browser) targets() ([]*target.Info, error) {
-	var targets []*target.Info
-	if err := chromedp.Run(b.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		c := chromedp.FromContext(ctx)
-		var err error
-		targets, err = target.GetTargets().Do(cdp.WithExecutor(ctx, c.Browser))
-		return err
-	})); err != nil {
-		return nil, err
-	}
-	return targets, nil
+	return chromedp.Targets(b.ctx)
 }
 
 // Context returns the page's context
@@ -161,7 +152,7 @@ func (p *Page) Close() error {
 	}
 	ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 	defer cancel()
-	if err := target.CloseTarget(c.Target.TargetID).Do(cdp.WithExecutor(ctx, c.Browser)); err != nil {
+	if _, err := chromedp.CallBrowser(ctx, target.CloseTarget, target.CloseTargetParams{TargetID: c.Target.TargetID}); err != nil {
 		return fmt.Errorf("close page: %w", err)
 	}
 	return nil
@@ -191,14 +182,14 @@ func (p *Page) Navigate(url string, opts ...NavigateOption) error {
 	ctx, cancel := context.WithTimeout(p.ctx, options.Timeout)
 	defer cancel()
 
-	if err := chromedp.Run(ctx, chromedp.Navigate(normalizeNavigateURL(url))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(normalizeNavigateURL(url))); err != nil {
 		return fmt.Errorf("navigating: %w", err)
 	}
 
 	// Wait for load state
 	switch options.WaitUntil {
 	case "domcontentloaded":
-		if err := chromedp.Run(ctx, chromedp.WaitReady("body")); err != nil {
+		if err := chromedp.Do(ctx, chromedp.WaitReady("body")); err != nil {
 			return fmt.Errorf("waiting for DOM: %w", err)
 		}
 	case "networkidle":
@@ -220,8 +211,8 @@ func (p *Page) Navigate(url string, opts ...NavigateOption) error {
 
 // Title returns the page title
 func (p *Page) Title() (string, error) {
-	var title string
-	if err := chromedp.Run(p.ctx, chromedp.Title(&title)); err != nil {
+	title, err := chromedp.Run(p.ctx, chromedp.Title())
+	if err != nil {
 		return "", fmt.Errorf("getting title: %w", err)
 	}
 	return title, nil
@@ -229,8 +220,8 @@ func (p *Page) Title() (string, error) {
 
 // URL returns the current URL
 func (p *Page) URL() (string, error) {
-	var url string
-	if err := chromedp.Run(p.ctx, chromedp.Location(&url)); err != nil {
+	url, err := chromedp.Run(p.ctx, chromedp.Location())
+	if err != nil {
 		return "", fmt.Errorf("getting URL: %w", err)
 	}
 	return url, nil
@@ -238,8 +229,8 @@ func (p *Page) URL() (string, error) {
 
 // Content returns the page HTML
 func (p *Page) Content() (string, error) {
-	var html string
-	if err := chromedp.Run(p.ctx, chromedp.OuterHTML("html", &html)); err != nil {
+	html, err := chromedp.Run(p.ctx, chromedp.OuterHTML("html"))
+	if err != nil {
 		return "", fmt.Errorf("getting content: %w", err)
 	}
 	return html, nil
@@ -262,7 +253,7 @@ func (p *Page) Click(selector string, opts ...ClickOption) error {
 	defer cancel()
 
 	// Wait for element and click
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.WaitVisible(selector),
 		chromedp.Click(selector),
 	); err != nil {
@@ -287,7 +278,7 @@ func (p *Page) Type(selector string, text string, opts ...TypeOption) error {
 	defer cancel()
 
 	// Clear existing text and type new text
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.WaitVisible(selector),
 		chromedp.Clear(selector),
 		chromedp.SendKeys(selector, text),
@@ -314,13 +305,13 @@ func (p *Page) WaitForSelector(selector string, opts ...WaitOption) error {
 
 	switch options.State {
 	case "attached":
-		return chromedp.Run(ctx, chromedp.WaitReady(selector))
+		return chromedp.Do(ctx, chromedp.WaitReady(selector))
 	case "visible":
-		return chromedp.Run(ctx, chromedp.WaitVisible(selector))
+		return chromedp.Do(ctx, chromedp.WaitVisible(selector))
 	case "hidden":
-		return chromedp.Run(ctx, chromedp.WaitNotVisible(selector))
+		return chromedp.Do(ctx, chromedp.WaitNotVisible(selector))
 	case "detached":
-		return chromedp.Run(ctx, chromedp.WaitNotPresent(selector))
+		return chromedp.Do(ctx, chromedp.WaitNotPresent(selector))
 	default:
 		return fmt.Errorf("unknown state: %s", options.State)
 	}
@@ -330,15 +321,44 @@ func (p *Page) WaitForSelector(selector string, opts ...WaitOption) error {
 func (p *Page) Evaluate(expression string, result interface{}) error {
 	if result == nil {
 		// No return value expected
-		return chromedp.Run(p.ctx, chromedp.Evaluate(expression, nil))
+		return chromedp.Do(p.ctx, chromedp.Evaluate[chromedp.Void](expression))
 	}
-	return chromedp.Run(p.ctx, chromedp.Evaluate(expression, result))
+	if dst, ok := result.(**runtime.RemoteObject); ok {
+		v, err := chromedp.Run(p.ctx, chromedp.Evaluate[*runtime.RemoteObject](expression))
+		if err == nil {
+			*dst = v
+		}
+		return err
+	}
+	obj, err := chromedp.Run(p.ctx, chromedp.Evaluate[*runtime.RemoteObject](expression, chromedp.EvalAsValue))
+	if err != nil {
+		return err
+	}
+	if dst, ok := result.(*[]byte); ok {
+		*dst = obj.Value
+		return nil
+	}
+	data := obj.Value
+	if len(data) == 0 || string(data) == "null" {
+		if dst := reflect.ValueOf(result); dst.Kind() == reflect.Pointer && !dst.IsNil() {
+			switch dst.Elem().Kind() {
+			case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func, reflect.Interface:
+			default:
+				if obj.Type == runtime.RemoteObjectTypeUndefined {
+					return chromedp.ErrJSUndefined
+				}
+				return chromedp.ErrJSNull
+			}
+		}
+		data = []byte("null")
+	}
+	return json.Unmarshal(data, result)
 }
 
 // EvaluateHandle evaluates JavaScript and returns a handle
 func (p *Page) EvaluateHandle(expression string) (*runtime.RemoteObject, error) {
-	var obj *runtime.RemoteObject
-	if err := chromedp.Run(p.ctx, chromedp.EvaluateAsDevTools(expression, &obj)); err != nil {
+	obj, err := chromedp.Run(p.ctx, chromedp.EvaluateAsDevTools[*runtime.RemoteObject](expression))
+	if err != nil {
 		return nil, fmt.Errorf("evaluating handle: %w", err)
 	}
 	return obj, nil
@@ -356,22 +376,22 @@ func (p *Page) Screenshot(opts ...ScreenshotOption) ([]byte, error) {
 		opt(options)
 	}
 
-	var buf []byte
-	var action chromedp.Action
+	var action chromedp.Action[[]byte]
 
 	if options.FullPage {
 		quality := options.Quality
 		if options.Type == "png" {
 			quality = 100
 		}
-		action = chromedp.FullScreenshot(&buf, int(quality))
+		action = chromedp.FullScreenshot(int(quality))
 	} else if options.Selector != "" {
-		action = chromedp.Screenshot(options.Selector, &buf, chromedp.NodeVisible)
+		action = chromedp.Screenshot(options.Selector, chromedp.NodeVisible)
 	} else {
-		action = chromedp.CaptureScreenshot(&buf)
+		action = chromedp.CaptureScreenshot()
 	}
 
-	if err := chromedp.Run(p.ctx, action); err != nil {
+	buf, err := chromedp.Run(p.ctx, action)
+	if err != nil {
 		return nil, fmt.Errorf("taking screenshot: %w", err)
 	}
 
@@ -409,70 +429,57 @@ func (p *Page) PDF(opts ...PDFOption) ([]byte, error) {
 		}
 	}
 
-	var buf []byte
-	if err := chromedp.Run(p.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		params := page.PrintToPDF().
-			WithPrintBackground(options.PrintBackground).
-			WithScale(options.Scale).
-			WithLandscape(options.Landscape).
-			WithMarginTop(options.MarginTop).
-			WithMarginBottom(options.MarginBottom).
-			WithMarginLeft(options.MarginLeft).
-			WithMarginRight(options.MarginRight)
-
-		if size.Width > 0 && size.Height > 0 {
-			params = params.WithPaperWidth(size.Width).WithPaperHeight(size.Height)
-		}
-		if options.PreferCSSPageSize {
-			params = params.WithPreferCSSPageSize(true)
-		}
-		if options.PageRanges != "" {
-			params = params.WithPageRanges(options.PageRanges)
-		}
-		if options.GenerateDocumentOutline {
-			// Chrome builds the outline from the tagged structure tree, so
-			// asking for bookmarks without tagging silently produces none.
-			params = params.WithGenerateDocumentOutline(true).WithGenerateTaggedPDF(true)
-		} else if options.GenerateTaggedPDF {
-			params = params.WithGenerateTaggedPDF(true)
-		}
-
-		if options.HeaderTemplate != "" || options.FooterTemplate != "" {
-			// Chrome renders nothing for an empty template, but it also
-			// substitutes its own default when the string is empty, so send a
-			// blank element for the side the caller left out.
-			header, footer := options.HeaderTemplate, options.FooterTemplate
-			if header == "" {
-				header = "<span></span>"
-			}
-			if footer == "" {
-				footer = "<span></span>"
-			}
-			params = params.WithDisplayHeaderFooter(true).
-				WithHeaderTemplate(header).
-				WithFooterTemplate(footer)
-		}
-
-		data, _, err := params.Do(ctx)
-		if err != nil {
-			return err
-		}
-		buf = data
-		return nil
-	})); err != nil {
-		return nil, fmt.Errorf("generating PDF: %w", err)
+	params := page.PrintToPDFParams{
+		PrintBackground: &options.PrintBackground,
+		Scale:           options.Scale,
+		Landscape:       &options.Landscape,
+		MarginTop:       &options.MarginTop,
+		MarginBottom:    &options.MarginBottom,
+		MarginLeft:      &options.MarginLeft,
+		MarginRight:     &options.MarginRight,
+	}
+	if size.Width > 0 && size.Height > 0 {
+		params.PaperWidth, params.PaperHeight = size.Width, size.Height
+	}
+	if options.PreferCSSPageSize {
+		params.PreferCSSPageSize = new(true)
+	}
+	params.PageRanges = options.PageRanges
+	if options.GenerateDocumentOutline {
+		// Chrome builds the outline from the tagged structure tree, so
+		// asking for bookmarks without tagging silently produces none.
+		params.GenerateDocumentOutline = new(true)
+		params.GenerateTaggedPDF = new(true)
+	} else if options.GenerateTaggedPDF {
+		params.GenerateTaggedPDF = new(true)
 	}
 
-	return buf, nil
+	if options.HeaderTemplate != "" || options.FooterTemplate != "" {
+		// Chrome renders nothing for an empty template, but it also
+		// substitutes its own default when the string is empty, so send a
+		// blank element for the side the caller left out.
+		header, footer := options.HeaderTemplate, options.FooterTemplate
+		if header == "" {
+			header = "<span></span>"
+		}
+		if footer == "" {
+			footer = "<span></span>"
+		}
+		params.DisplayHeaderFooter = new(true)
+		params.HeaderTemplate, params.FooterTemplate = header, footer
+	}
+
+	res, err := chromedp.Call(p.ctx, page.PrintToPDF, params)
+	if err != nil {
+		return nil, fmt.Errorf("generating PDF: %w", err)
+	}
+	return res.Data, nil
 }
 
 // GetText gets text content of an element
 func (p *Page) GetText(selector string) (string, error) {
-	var text string
-	if err := chromedp.Run(p.ctx,
-		chromedp.WaitVisible(selector, chromedp.ByQuery),
-		chromedp.Text(selector, &text, chromedp.ByQuery),
-	); err != nil {
+	text, err := chromedp.Run(p.ctx, chromedp.Text(chromedp.CSS(selector), chromedp.NodeVisible))
+	if err != nil {
 		return "", fmt.Errorf(fmt.Sprintf("getting text from %s", selector)+": %w", err)
 	}
 	return text, nil
@@ -480,7 +487,6 @@ func (p *Page) GetText(selector string) (string, error) {
 
 // GetAttribute gets an attribute value
 func (p *Page) GetAttribute(selector, attribute string) (string, error) {
-	var value string
 	expr := fmt.Sprintf(`(() => {
 		const el = document.querySelector(%s);
 		if (!el) throw new Error("element not found: " + %s);
@@ -488,22 +494,22 @@ func (p *Page) GetAttribute(selector, attribute string) (string, error) {
 		if (name === "value" && "value" in el) return el.value;
 		return el.getAttribute(name) || "";
 	})()`, jsString(selector), jsString(selector), jsString(attribute))
-	if err := chromedp.Run(p.ctx, chromedp.WaitReady(selector), chromedp.Evaluate(expr, &value)); err != nil {
+	if err := chromedp.Do(p.ctx, chromedp.WaitReady(selector)); err != nil {
 		return "", fmt.Errorf(fmt.Sprintf("getting attribute %s from %s", attribute, selector)+": %w", err)
 	}
-	return value, nil
+	return chromedp.Run(p.ctx, chromedp.Evaluate[string](expr))
 }
 
 // SetViewport sets the viewport size
 func (p *Page) SetViewport(width, height int) error {
-	return chromedp.Run(p.ctx,
+	return chromedp.Do(p.ctx,
 		chromedp.EmulateViewport(int64(width), int64(height)),
 	)
 }
 
 // Focus focuses an element
 func (p *Page) Focus(selector string) error {
-	return chromedp.Run(p.ctx,
+	return chromedp.Do(p.ctx,
 		chromedp.WaitVisible(selector),
 		chromedp.Focus(selector),
 	)
@@ -512,11 +518,8 @@ func (p *Page) Focus(selector string) error {
 // Hover hovers over an element
 func (p *Page) Hover(selector string) error {
 	// Get element position first
-	var nodes []*cdp.Node
-	if err := chromedp.Run(p.ctx,
-		chromedp.WaitVisible(selector),
-		chromedp.Nodes(selector, &nodes),
-	); err != nil {
+	nodes, err := chromedp.Run(p.ctx, chromedp.Nodes(selector, chromedp.NodeVisible))
+	if err != nil {
 		return err
 	}
 
@@ -534,51 +537,40 @@ func (p *Page) Hover(selector string) error {
 	centerX := box.Content[0] + (box.Content[4]-box.Content[0])/2
 	centerY := box.Content[1] + (box.Content[5]-box.Content[1])/2
 
-	return chromedp.Run(p.ctx,
-		chromedp.MouseEvent(input.MouseMoved, centerX, centerY),
+	return chromedp.Do(p.ctx,
+		chromedp.MouseEvent(chromedp.MouseMoved, centerX, centerY),
 	)
 }
 
 // getElementBox gets the box model for an element
 func (p *Page) getElementBox(nodeID cdp.NodeID) (*dom.BoxModel, error) {
-	var box *dom.BoxModel
-	if err := chromedp.Run(p.ctx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			box, err = dom.GetBoxModel().WithNodeID(nodeID).Do(ctx)
-			return err
-		}),
-	); err != nil {
-		return nil, err
-	}
-	return box, nil
+	res, err := chromedp.Call(p.ctx, dom.GetBoxModel, dom.GetBoxModelParams{NodeID: nodeID})
+	return res.Model, err
 }
 
 // SelectOption selects options in a select element
 func (p *Page) SelectOption(selector string, values ...string) error {
-	return chromedp.Run(p.ctx,
+	return chromedp.Do(p.ctx,
 		chromedp.WaitVisible(selector),
 		chromedp.SetAttributeValue(selector, "value", values[0]),
-		chromedp.Evaluate(fmt.Sprintf(
+		chromedp.Evaluate[chromedp.Void](fmt.Sprintf(
 			`document.querySelector('%s').dispatchEvent(new Event('change', {bubbles: true}))`,
 			selector,
-		), nil),
+		)),
 	)
 }
 
 // Press presses a key
 func (p *Page) Press(key string) error {
-	return chromedp.Run(p.ctx,
+	return chromedp.Do(p.ctx,
 		chromedp.KeyEvent(key),
 	)
 }
 
 // ElementExists checks if an element exists
 func (p *Page) ElementExists(selector string) (bool, error) {
-	var nodes []*cdp.Node
-	if err := chromedp.Run(p.ctx,
-		chromedp.Nodes(selector, &nodes),
-	); err != nil {
+	nodes, err := chromedp.Run(p.ctx, chromedp.Nodes(selector))
+	if err != nil {
 		return false, nil // Element doesn't exist
 	}
 	return len(nodes) > 0, nil
@@ -586,17 +578,17 @@ func (p *Page) ElementExists(selector string) (bool, error) {
 
 // ElementVisible checks if an element is visible
 func (p *Page) ElementVisible(selector string) (bool, error) {
-	var visible bool
-	if err := chromedp.Run(p.ctx,
-		chromedp.Evaluate(fmt.Sprintf(`
+	visible, err := chromedp.Run(p.ctx,
+		chromedp.Evaluate[bool](fmt.Sprintf(`
 			(() => {
 				const el = document.querySelector('%s');
 				if (!el) return false;
 				const style = window.getComputedStyle(el);
 				return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
 			})()
-		`, selector), &visible),
-	); err != nil {
+		`, selector)),
+	)
+	if err != nil {
 		return false, fmt.Errorf("checking visibility: %w", err)
 	}
 	return visible, nil
@@ -615,8 +607,8 @@ func (p *Page) WaitForFunction(expression string, timeout time.Duration) error {
 		case <-ctx.Done():
 			return errors.New("timeout waiting for function")
 		case <-ticker.C:
-			var result bool
-			if err := chromedp.Run(ctx, chromedp.Evaluate(expression, &result)); err == nil && result {
+			result, err := chromedp.Run(ctx, chromedp.Evaluate[bool](expression))
+			if err == nil && result {
 				return nil
 			}
 		}
@@ -638,7 +630,7 @@ const (
 func (p *Page) WaitForLoadState(ctx context.Context, state LoadState) error {
 	switch state {
 	case LoadStateDOMContentLoaded:
-		return chromedp.Run(ctx, chromedp.WaitReady("body"))
+		return chromedp.Do(ctx, chromedp.WaitReady("body"))
 
 	case LoadStateNetworkIdle, LoadStateNetworkIdle0:
 		config := DefaultStabilityConfig()
@@ -875,8 +867,8 @@ func (p *Page) ClickByRole(role, name string, nth int, opts ...ClickOption) erro
 })()
 `, role, name, nth)
 
-	var result bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+	_, err := chromedp.Run(ctx, chromedp.Evaluate[bool](js))
+	if err != nil {
 		return fmt.Errorf(fmt.Sprintf("clicking element with role=%s name=%q nth=%d", role, name, nth)+": %w", err)
 	}
 
@@ -971,13 +963,13 @@ func (p *Page) TypeByRole(role, name, text string, nth int, opts ...TypeOption) 
 })()
 `, role, name, nth)
 
-	var selector string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &selector)); err != nil {
+	selector, err := chromedp.Run(ctx, chromedp.Evaluate[string](js))
+	if err != nil {
 		return fmt.Errorf(fmt.Sprintf("finding element with role=%s name=%q nth=%d", role, name, nth)+": %w", err)
 	}
 
 	// Clear the field, then type.
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.Clear(selector),
 		chromedp.SendKeys(selector, text),
 	); err != nil {

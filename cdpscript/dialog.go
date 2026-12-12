@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/chromedp/cdproto/page"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -70,12 +70,14 @@ func (e *Engine) armDialog(action *dialogAction) error {
 	e.dialogMu.Unlock()
 
 	if needListen {
-		if err := chromedp.Run(ctx, page.Enable()); err != nil {
+		if _, err := chromedp.Call(ctx, page.Enable, page.EnableParams{}); err != nil {
 			return fmt.Errorf("enable dialog events: %w", err)
 		}
-		chromedp.ListenTarget(ctx, func(ev any) {
+		if err := chromedp.Listen(ctx, func(ev any) {
 			e.handleDialogEvent(ctx, ev)
-		})
+		}); err != nil {
+			return fmt.Errorf("listen dialog events: %w", err)
+		}
 		e.dialogMu.Lock()
 		e.dialogListening = true
 		e.dialogMu.Unlock()
@@ -106,11 +108,11 @@ func (e *Engine) handleDialogEvent(ctx context.Context, ev any) {
 		ctx, cancel := context.WithTimeout(ctx, e.scriptTimeout())
 		defer cancel()
 
-		cmd := page.HandleJavaScriptDialog(action.accept)
-		if action.promptText != "" {
-			cmd = cmd.WithPromptText(action.promptText)
+		params := page.HandleJavaScriptDialogParams{
+			Accept:     action.accept,
+			PromptText: action.promptText,
 		}
-		if err := chromedp.Run(ctx, cmd); err != nil && e.verbose {
+		if _, err := chromedp.Call(ctx, page.HandleJavaScriptDialog, params); err != nil && e.verbose {
 			fmt.Fprintf(e.stderr, "[dialog] handle: %v\n", err)
 		}
 	}()

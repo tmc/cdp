@@ -9,7 +9,7 @@ import (
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/input"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Keyboard/input tools ---
@@ -89,7 +89,7 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input PressKeyInput) (*mcp.CallToolResult, any, error) {
 		actx, cancel := interactionCtx(ctx, s.activeCtx(), input.Timeout)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 			return pressKey(ctx, input.Key, input.Modifiers)
 		})); err != nil {
 			return nil, nil, fmt.Errorf("press_key: %w", err)
@@ -111,7 +111,7 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		if backendID != 0 {
-			if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+			if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				return hoverByBackendNodeID(ctx, backendID)
 			})); err != nil {
 				return nil, nil, fmt.Errorf("hover: %w", err)
@@ -138,11 +138,11 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		if backendID != 0 {
-			if err := chromedp.Run(actx, dom.Focus().WithBackendNodeID(backendID)); err != nil {
+			if _, err := chromedp.Call(actx, dom.Focus, dom.FocusParams{BackendNodeID: backendID}); err != nil {
 				return nil, nil, fmt.Errorf("focus: %w", err)
 			}
 		} else {
-			if err := chromedp.Run(actx, chromedp.Focus(inp.Selector, chromedp.ByQuery)); err != nil {
+			if err := chromedp.Do(actx, chromedp.Focus(chromedp.CSS(inp.Selector))); err != nil {
 				return nil, nil, fmt.Errorf("focus: %w", err)
 			}
 		}
@@ -172,10 +172,15 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 			return nil, nil, fmt.Errorf("drag: target: %w", err)
 		}
 
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 			// Press at source.
-			if err := input.DispatchMouseEvent(input.MousePressed, srcX, srcY).
-				WithButton(input.Left).WithClickCount(1).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+				Type:       chromedp.MousePressed,
+				X:          srcX,
+				Y:          srcY,
+				Button:     input.MouseButtonLeft,
+				ClickCount: 1,
+			}); err != nil {
 				return fmt.Errorf("mouse down: %w", err)
 			}
 			// Move in steps.
@@ -183,14 +188,24 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 				frac := float64(i) / float64(steps)
 				x := srcX + (tgtX-srcX)*frac
 				y := srcY + (tgtY-srcY)*frac
-				if err := input.DispatchMouseEvent(input.MouseMoved, x, y).
-					WithButton(input.Left).Do(ctx); err != nil {
+				if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+					Type:   chromedp.MouseMoved,
+					X:      x,
+					Y:      y,
+					Button: input.MouseButtonLeft,
+				}); err != nil {
 					return fmt.Errorf("mouse move step %d: %w", i, err)
 				}
 			}
 			// Release at target.
-			return input.DispatchMouseEvent(input.MouseReleased, tgtX, tgtY).
-				WithButton(input.Left).WithClickCount(1).Do(ctx)
+			_, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+				Type:       chromedp.MouseReleased,
+				X:          tgtX,
+				Y:          tgtY,
+				Button:     input.MouseButtonLeft,
+				ClickCount: 1,
+			})
+			return err
 		})); err != nil {
 			return nil, nil, fmt.Errorf("drag: %w", err)
 		}
@@ -217,19 +232,19 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 					if (!el) throw new Error("not found: %s");
 					el.focus(); el.value = ''; el.dispatchEvent(new Event('input', {bubbles:true}));
 				})()`, f.Selector, f.Selector)
-				if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+				if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 					return nil, nil, fmt.Errorf("fill_form: field %d clear: %w", i, err)
 				}
-				if err := chromedp.Run(actx, chromedp.SendKeys(f.Selector, f.Value, chromedp.ByQuery)); err != nil {
+				if err := chromedp.Do(actx, chromedp.SendKeys(chromedp.CSS(f.Selector), f.Value)); err != nil {
 					return nil, nil, fmt.Errorf("fill_form: field %d type: %w", i, err)
 				}
 			case "select":
-				if err := chromedp.Run(actx, chromedp.SetValue(f.Selector, f.Value, chromedp.ByQuery)); err != nil {
+				if err := chromedp.Do(actx, chromedp.SetValue(chromedp.CSS(f.Selector), f.Value)); err != nil {
 					return nil, nil, fmt.Errorf("fill_form: field %d select: %w", i, err)
 				}
 				// Trigger change event.
 				js := fmt.Sprintf(`document.querySelector(%q).dispatchEvent(new Event('change', {bubbles:true}))`, f.Selector)
-				_ = chromedp.Run(actx, chromedp.Evaluate(js, nil))
+				_ = chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js))
 			case "checkbox":
 				js := fmt.Sprintf(`(function(){
 					var el = document.querySelector(%q);
@@ -237,7 +252,7 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 					var want = %q === 'true' || %q === '1';
 					if (el.checked !== want) el.click();
 				})()`, f.Selector, f.Selector, f.Value, f.Value)
-				if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+				if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 					return nil, nil, fmt.Errorf("fill_form: field %d checkbox: %w", i, err)
 				}
 			case "radio":
@@ -246,7 +261,7 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 					if (!el) throw new Error("not found: %s");
 					el.click();
 				})()`, f.Selector, f.Selector)
-				if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+				if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 					return nil, nil, fmt.Errorf("fill_form: field %d radio: %w", i, err)
 				}
 			default:
@@ -260,8 +275,7 @@ func registerInputTools(server *mcp.Server, s *mcpSession) {
 				if (form) { form.submit(); return 'submitted'; }
 				return 'no form found';
 			})()`
-			var result string
-			if err := chromedp.Run(actx, chromedp.Evaluate(js, &result)); err != nil {
+			if _, err := chromedp.Run(actx, chromedp.Evaluate[string](js)); err != nil {
 				return nil, nil, fmt.Errorf("fill_form: submit: %w", err)
 			}
 		}
@@ -279,17 +293,14 @@ func elementCenter(ctx context.Context, refs *refRegistry, selector string) (flo
 		return 0, 0, err
 	}
 	if backendID != 0 {
-		if err := chromedp.Run(ctx, dom.ScrollIntoViewIfNeeded().WithBackendNodeID(backendID)); err != nil {
+		if _, err := chromedp.Call(ctx, dom.ScrollIntoViewIfNeeded, dom.ScrollIntoViewIfNeededParams{BackendNodeID: backendID}); err != nil {
 			return 0, 0, fmt.Errorf("scroll: %w", err)
 		}
-		var quads []dom.Quad
-		if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var e error
-			quads, e = dom.GetContentQuads().WithBackendNodeID(backendID).Do(ctx)
-			return e
-		})); err != nil {
+		quadRes, err := chromedp.Call(ctx, dom.GetContentQuads, dom.GetContentQuadsParams{BackendNodeID: backendID})
+		if err != nil {
 			return 0, 0, fmt.Errorf("get quads: %w", err)
 		}
+		quads := quadRes.Quads
 		if len(quads) == 0 {
 			return 0, 0, fmt.Errorf("element has no visible quads")
 		}
@@ -300,7 +311,6 @@ func elementCenter(ctx context.Context, refs *refRegistry, selector string) (flo
 	}
 
 	// CSS selector path.
-	var result map[string]any
 	js := fmt.Sprintf(`(function() {
 		var el = document.querySelector(%q);
 		if (!el) return null;
@@ -308,7 +318,8 @@ func elementCenter(ctx context.Context, refs *refRegistry, selector string) (flo
 		var r = el.getBoundingClientRect();
 		return {x: r.x + r.width/2, y: r.y + r.height/2};
 	})()`, selector)
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[map[string]any](js))
+	if err != nil {
 		return 0, 0, fmt.Errorf("evaluate: %w", err)
 	}
 	if result == nil {
@@ -320,32 +331,37 @@ func elementCenter(ctx context.Context, refs *refRegistry, selector string) (flo
 }
 
 func pressKey(ctx context.Context, key, modifiers string) error {
-	mod := parseModifiers(modifiers)
+	mod := int64(parseModifiers(modifiers))
 
 	// Look up named keys.
 	kd, ok := keyDefinitions[strings.ToLower(key)]
 	if ok {
-		down := input.DispatchKeyEvent(input.KeyDown).
-			WithKey(kd.Key).
-			WithCode(kd.Code).
-			WithWindowsVirtualKeyCode(kd.KeyCode).
-			WithNativeVirtualKeyCode(kd.KeyCode).
-			WithModifiers(mod)
+		down := input.DispatchKeyEventParams{
+			Type:                  input.DispatchKeyEventTypeKeyDown,
+			Key:                   kd.Key,
+			Code:                  kd.Code,
+			WindowsVirtualKeyCode: kd.KeyCode,
+			NativeVirtualKeyCode:  kd.KeyCode,
+			Modifiers:             mod,
+		}
 		if kd.Key == "Enter" {
 			// Chrome runs default actions such as implicit form
 			// submission only for key events that carry text.
-			down = down.WithText("\r")
+			down.Text = "\r"
 		}
-		if err := down.Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, down); err != nil {
 			return fmt.Errorf("key down: %w", err)
 		}
-		up := input.DispatchKeyEvent(input.KeyUp).
-			WithKey(kd.Key).
-			WithCode(kd.Code).
-			WithWindowsVirtualKeyCode(kd.KeyCode).
-			WithNativeVirtualKeyCode(kd.KeyCode).
-			WithModifiers(mod)
-		return up.Do(ctx)
+		up := input.DispatchKeyEventParams{
+			Type:                  input.DispatchKeyEventTypeKeyUp,
+			Key:                   kd.Key,
+			Code:                  kd.Code,
+			WindowsVirtualKeyCode: kd.KeyCode,
+			NativeVirtualKeyCode:  kd.KeyCode,
+			Modifiers:             mod,
+		}
+		_, err := chromedp.Call(ctx, input.DispatchKeyEvent, up)
+		return err
 	}
 
 	// Single character — send keyDown + char + keyUp.
@@ -354,70 +370,86 @@ func pressKey(ctx context.Context, key, modifiers string) error {
 		code := "Key" + strings.ToUpper(char)
 		keyCode := int64(strings.ToUpper(char)[0])
 
-		if err := input.DispatchKeyEvent(input.KeyDown).
-			WithKey(char).WithCode(code).
-			WithWindowsVirtualKeyCode(keyCode).
-			WithModifiers(mod).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, input.DispatchKeyEventParams{
+			Type:                  input.DispatchKeyEventTypeKeyDown,
+			Key:                   char,
+			Code:                  code,
+			WindowsVirtualKeyCode: keyCode,
+			Modifiers:             mod,
+		}); err != nil {
 			return err
 		}
-		if err := input.DispatchKeyEvent(input.KeyChar).
-			WithKey(char).WithText(char).
-			WithModifiers(mod).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchKeyEvent, input.DispatchKeyEventParams{
+			Type:      input.DispatchKeyEventTypeChar,
+			Key:       char,
+			Text:      char,
+			Modifiers: mod,
+		}); err != nil {
 			return err
 		}
-		return input.DispatchKeyEvent(input.KeyUp).
-			WithKey(char).WithCode(code).
-			WithWindowsVirtualKeyCode(keyCode).
-			WithModifiers(mod).Do(ctx)
+		_, err := chromedp.Call(ctx, input.DispatchKeyEvent, input.DispatchKeyEventParams{
+			Type:                  input.DispatchKeyEventTypeKeyUp,
+			Key:                   char,
+			Code:                  code,
+			WindowsVirtualKeyCode: keyCode,
+			Modifiers:             mod,
+		})
+		return err
 	}
 
 	return fmt.Errorf("unknown key: %s", key)
 }
 
-func parseModifiers(s string) input.Modifier {
-	var mod input.Modifier
+func parseModifiers(s string) chromedp.Modifier {
+	var mod chromedp.Modifier
 	for _, part := range strings.Split(s, ",") {
 		switch strings.TrimSpace(strings.ToLower(part)) {
 		case "alt":
-			mod |= input.ModifierAlt
+			mod |= chromedp.ModifierAlt
 		case "ctrl", "control":
-			mod |= input.ModifierCtrl
+			mod |= chromedp.ModifierCtrl
 		case "meta", "cmd", "command":
-			mod |= input.ModifierMeta
+			mod |= chromedp.ModifierMeta
 		case "shift":
-			mod |= input.ModifierShift
+			mod |= chromedp.ModifierShift
 		}
 	}
 	return mod
 }
 
 func hoverByBackendNodeID(ctx context.Context, backendID cdp.BackendNodeID) error {
-	if err := dom.ScrollIntoViewIfNeeded().WithBackendNodeID(backendID).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, dom.ScrollIntoViewIfNeeded, dom.ScrollIntoViewIfNeededParams{BackendNodeID: backendID}); err != nil {
 		return fmt.Errorf("scroll: %w", err)
 	}
-	quads, err := dom.GetContentQuads().WithBackendNodeID(backendID).Do(ctx)
+	quadRes, err := chromedp.Call(ctx, dom.GetContentQuads, dom.GetContentQuadsParams{BackendNodeID: backendID})
 	if err != nil {
 		return fmt.Errorf("get quads: %w", err)
 	}
+	quads := quadRes.Quads
 	if len(quads) == 0 {
 		return fmt.Errorf("element has no visible quads")
 	}
 	q := quads[0]
 	x := (q[0] + q[2] + q[4] + q[6]) / 4
 	y := (q[1] + q[3] + q[5] + q[7]) / 4
-	return input.DispatchMouseEvent(input.MouseMoved, x, y).Do(ctx)
+	_, err = chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type: chromedp.MouseMoved,
+		X:    x,
+		Y:    y,
+	})
+	return err
 }
 
 func hoverBySelector(ctx context.Context, selector string) error {
 	// Use JS to get element center, then dispatch mouseMoved.
-	var result map[string]any
 	js := fmt.Sprintf(`(function() {
 		var el = document.querySelector(%q);
 		if (!el) return null;
 		var r = el.getBoundingClientRect();
 		return {x: r.x + r.width/2, y: r.y + r.height/2};
 	})()`, selector)
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &result)); err != nil {
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[map[string]any](js))
+	if err != nil {
 		return fmt.Errorf("evaluate: %w", err)
 	}
 	if result == nil {
@@ -425,5 +457,10 @@ func hoverBySelector(ctx context.Context, selector string) error {
 	}
 	x, _ := result["x"].(float64)
 	y, _ := result["y"].(float64)
-	return chromedp.Run(ctx, input.DispatchMouseEvent(input.MouseMoved, x, y))
+	_, err = chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type: chromedp.MouseMoved,
+		X:    x,
+		Y:    y,
+	})
+	return err
 }

@@ -11,6 +11,7 @@ Use this skill when the task is about HAR output, streamed request logs, or reco
 
 - Use `chrome-to-har` or `cdp --har` for whole-session HAR capture
 - Use `cdp run` tags when network capture is part of a larger browser script
+- Use MCP `start_network_log` and `get_network_log` for live agent inspection without writing a HAR file
 - Prefer streamed output when the task needs incremental processing
 
 ## Use this skill for

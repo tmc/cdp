@@ -6,9 +6,10 @@ import (
 	"log"
 	"os"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/heapprofiler"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var heapOutput string
@@ -55,22 +56,23 @@ func runHeap(ctx context.Context, tabID string) error {
 
 	chunkCount := 0
 
-	chromedp.ListenTarget(debugger.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debugger.chromeCtx, func(ev any) {
 		switch e := ev.(type) {
 		case *heapprofiler.EventAddHeapSnapshotChunk:
 			f.WriteString(e.Chunk)
 			chunkCount++
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for heap snapshot: %w", err)
+	}
 
 	log.Println("Capturing heap snapshot...")
 
 	// TakeHeapSnapshot uses reportProgress=false.
-	err = chromedp.Run(debugger.chromeCtx,
-		heapprofiler.Enable(),
-		heapprofiler.TakeHeapSnapshot(),
-	)
-	if err != nil {
+	if _, err := chromedp.Call(debugger.chromeCtx, heapprofiler.Enable, cdp.Empty{}); err != nil {
+		return fmt.Errorf("failed to take snapshot: %w", err)
+	}
+	if _, err := chromedp.Call(debugger.chromeCtx, heapprofiler.TakeHeapSnapshot, heapprofiler.TakeHeapSnapshotParams{}); err != nil {
 		return fmt.Errorf("failed to take snapshot: %w", err)
 	}
 

@@ -12,7 +12,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/coverage"
 	harrecorder "github.com/tmc/cdp/internal/recorder"
 	"github.com/tmc/cdp/internal/scrub"
@@ -520,7 +520,7 @@ func runMCP(cfg mcpConfig) error {
 
 		// Navigate to initial URL if provided.
 		if cfg.URL != "" && cfg.URL != "about:blank" {
-			if err := chromedp.Run(browserCtx, chromedp.Navigate(cfg.URL)); err != nil {
+			if err := chromedp.Do(browserCtx, chromedp.Navigate(cfg.URL)); err != nil {
 				log.Printf("error: navigate to %s: %v", cfg.URL, err)
 			}
 		}
@@ -539,7 +539,7 @@ func runMCP(cfg mcpConfig) error {
 			// Register the listener on browserCtx (long-lived) BEFORE
 			// calling Enable, so the initial scriptParsed burst that
 			// Debugger.enable triggers is delivered.
-			chromedp.ListenTarget(browserCtx, sourceCollector.Listener(browserCtx))
+			_ = chromedp.Listen(browserCtx, sourceCollector.Listener(browserCtx))
 			if err := sourceCollector.Enable(browserCtx); err != nil {
 				log.Printf("warning: failed to enable source capture: %v", err)
 				sourceCollector = nil

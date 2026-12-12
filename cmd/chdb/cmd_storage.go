@@ -7,10 +7,11 @@ import (
 	"log"
 	"os"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/domstorage"
 	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var storageIsLocal bool
@@ -42,33 +43,28 @@ func runStorage(ctx context.Context, tabID string) error {
 		return err
 	}
 
-	var items []domstorage.Item
+	if _, err := chromedp.Call(debugger.chromeCtx, domstorage.Enable, cdp.Empty{}); err != nil {
+		return err
+	}
 
-	err := chromedp.Run(debugger.chromeCtx,
-		domstorage.Enable(),
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Get security origin
-			tree, err := page.GetResourceTree().Do(ctx)
-			if err != nil {
-				return fmt.Errorf("failed to get resource tree: %w", err)
-			}
-			origin := tree.Frame.SecurityOrigin
+	treeRes, err := chromedp.Call(debugger.chromeCtx, page.GetResourceTree, cdp.Empty{})
+	if err != nil {
+		return fmt.Errorf("failed to get resource tree: %w", err)
+	}
+	origin := treeRes.FrameTree.Frame.SecurityOrigin
 
-			// Construct StorageId
-			storageID := &domstorage.StorageID{
-				SecurityOrigin: origin,
-				IsLocalStorage: storageIsLocal,
-			}
+	storageID := &domstorage.StorageID{
+		SecurityOrigin: origin,
+		IsLocalStorage: storageIsLocal,
+	}
 
-			// Get items
-			items, err = domstorage.GetDOMStorageItems(storageID).Do(ctx)
-			return err
-		}),
-	)
-
+	itemsRes, err := chromedp.Call(debugger.chromeCtx, domstorage.GetDOMStorageItems, domstorage.GetDOMStorageItemsParams{
+		StorageID: storageID,
+	})
 	if err != nil {
 		return err
 	}
+	items := itemsRes.Entries
 
 	// Output as JSON
 	output := make(map[string]string)

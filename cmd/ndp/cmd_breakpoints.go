@@ -5,8 +5,8 @@ import (
 	"log"
 
 	"github.com/chromedp/cdproto/domdebugger"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var nodeBreakpointsCmd = &cobra.Command{
@@ -168,10 +168,9 @@ var nodeBreakXhrCmd = &cobra.Command{
 		}
 
 		log.Printf("Setting XHR breakpoint for pattern: %q...", urlPattern)
-		err := chromedp.Run(session.ChromeCtx,
-			domdebugger.SetXHRBreakpoint(urlPattern),
-		)
-		if err != nil {
+		if _, err := chromedp.Call(session.ChromeCtx, domdebugger.SetXHRBreakpoint, domdebugger.SetXHRBreakpointParams{
+			URL: urlPattern,
+		}); err != nil {
 			log.Fatalf("Failed to set XHR breakpoint: %v", err)
 		}
 		log.Println("XHR breakpoint set successfully.")

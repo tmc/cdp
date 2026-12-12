@@ -138,14 +138,7 @@ func (r *WebSocketRecorder) handleWebSocketFrameReceived(e *network.EventWebSock
 		return
 	}
 
-	frame := browser.WebSocketFrame{
-		Type:      r.getFrameType(int64(e.Response.Opcode)),
-		Direction: "received",
-		Data:      e.Response.PayloadData,
-		Timestamp: time.Now(),
-		Size:      int64(len(e.Response.PayloadData)),
-		Opcode:    int(e.Response.Opcode),
-	}
+	frame := browser.NewWebSocketFrame("received", e.Response)
 
 	conn.Frames = append(conn.Frames, frame)
 	conn.BytesReceived += frame.Size
@@ -169,14 +162,7 @@ func (r *WebSocketRecorder) handleWebSocketFrameSent(e *network.EventWebSocketFr
 		return
 	}
 
-	frame := browser.WebSocketFrame{
-		Type:      r.getFrameType(int64(e.Response.Opcode)),
-		Direction: "sent",
-		Data:      e.Response.PayloadData,
-		Timestamp: time.Now(),
-		Size:      int64(len(e.Response.PayloadData)),
-		Opcode:    int(e.Response.Opcode),
-	}
+	frame := browser.NewWebSocketFrame("sent", e.Response)
 
 	conn.Frames = append(conn.Frames, frame)
 	conn.BytesSent += frame.Size
@@ -284,24 +270,6 @@ func (r *WebSocketRecorder) handleWebSocketHandshakeResponse(e *network.EventWeb
 
 	if r.streaming {
 		r.streamWebSocketConnection(conn)
-	}
-}
-
-// getFrameType converts opcode to frame type
-func (r *WebSocketRecorder) getFrameType(opcode int64) string {
-	switch opcode {
-	case 0x1:
-		return "text"
-	case 0x2:
-		return "binary"
-	case 0x8:
-		return "close"
-	case 0x9:
-		return "ping"
-	case 0xA:
-		return "pong"
-	default:
-		return "unknown"
 	}
 }
 

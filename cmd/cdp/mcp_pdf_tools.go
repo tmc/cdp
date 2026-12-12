@@ -9,7 +9,7 @@ import (
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- PDF generation tool ---
@@ -30,30 +30,29 @@ func registerPDFTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input SavePDFInput) (*mcp.CallToolResult, any, error) {
 		actx := s.activeCtx()
 
-		var data []byte
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			cmd := page.PrintToPDF().WithPrintBackground(true)
-			if input.Landscape {
-				cmd = cmd.WithLandscape(true)
-			}
-			if input.PrintBackground {
-				cmd = cmd.WithPrintBackground(true)
-			}
-			if input.Scale > 0 {
-				cmd = cmd.WithScale(input.Scale)
-			}
-			if input.PaperWidth > 0 {
-				cmd = cmd.WithPaperWidth(input.PaperWidth)
-			}
-			if input.PaperHeight > 0 {
-				cmd = cmd.WithPaperHeight(input.PaperHeight)
-			}
-			var err error
-			data, _, err = cmd.Do(ctx)
-			return err
-		})); err != nil {
+		params := page.PrintToPDFParams{
+			PrintBackground: new(true),
+		}
+		if input.Landscape {
+			params.Landscape = new(true)
+		}
+		if input.PrintBackground {
+			params.PrintBackground = new(true)
+		}
+		if input.Scale > 0 {
+			params.Scale = input.Scale
+		}
+		if input.PaperWidth > 0 {
+			params.PaperWidth = input.PaperWidth
+		}
+		if input.PaperHeight > 0 {
+			params.PaperHeight = input.PaperHeight
+		}
+		res, err := chromedp.Call(actx, page.PrintToPDF, params)
+		if err != nil {
 			return nil, nil, fmt.Errorf("save_pdf: %w", err)
 		}
+		data := res.Data
 
 		if input.Path != "" {
 			// Resolve relative to output dir if set.

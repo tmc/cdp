@@ -10,7 +10,8 @@ import (
 	"time"
 
 	cdptarget "github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 )
 
 // SessionType represents the type of debugging session
@@ -145,24 +146,16 @@ func (sm *SessionManager) connectToTarget(ctx context.Context, target DebugTarge
 	}
 
 	// Create allocator and context
-	var allocCtx context.Context
-	var allocCancel context.CancelFunc
-
-	if target.Type == SessionTypeNode {
-		// For Node.js, use NoModifyURL to prevent chromedp from modifying the WebSocket URL
-		allocCtx, allocCancel = chromedp.NewRemoteAllocator(ctx, wsURL, chromedp.NoModifyURL)
-	} else {
-		allocCtx, allocCancel = chromedp.NewRemoteAllocator(ctx, wsURL)
-	}
+	allocCtx, allocCancel := remote.NewAllocator(ctx, wsURL)
 
 	var opts []chromedp.ContextOption
 	if sm.verbose {
 		opts = append(opts, chromedp.WithLogf(log.Printf))
 	}
 
-	// For Node.js, use WithExistingTarget to connect to existing target instead of creating new one
+	// For Node.js, attach to the existing target without closing it on cancel.
 	if target.Type == SessionTypeNode {
-		opts = append(opts, chromedp.WithExistingTarget(cdptarget.ID(target.ID)))
+		opts = append(opts, chromedp.WithTargetID(cdptarget.ID(target.ID)), chromedp.WithDetachOnCancel())
 	}
 
 	chromeCtx, chromeCancel := chromedp.NewContext(allocCtx, opts...)
@@ -175,7 +168,7 @@ func (sm *SessionManager) connectToTarget(ctx context.Context, target DebugTarge
 	// Node targets use a raw WebSocket connection after this setup. chromedp
 	// initialization sends Chrome-specific Target and Page commands they lack.
 	if target.Type != SessionTypeNode {
-		if err := chromedp.Run(chromeCtx); err != nil {
+		if err := chromedp.Do(chromeCtx); err != nil {
 			cancel()
 			return nil, fmt.Errorf("connect to %s target: %w", target.Type, err)
 		}
@@ -337,12 +330,7 @@ func (sm *SessionManager) CloseSession(sessionID string) error {
 
 // ExecuteInSession executes a command in a specific session
 func (s *Session) Execute(ctx context.Context, expression string) (interface{}, error) {
-	var result interface{}
-
-	err := chromedp.Run(s.ChromeCtx,
-		chromedp.Evaluate(expression, &result),
-	)
-
+	result, err := chromedp.Run(s.ChromeCtx, chromedp.Evaluate[any](expression))
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute expression: %w", err)
 	}

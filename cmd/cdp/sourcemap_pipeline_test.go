@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/coverage"
 	"github.com/tmc/cdp/internal/sourcemap"
 	"github.com/tmc/cdp/internal/testutil"
@@ -106,18 +106,20 @@ func TestSourcemapPipeline_EndToEnd(t *testing.T) {
 	cov := coverage.New(true)
 
 	t.Log("starting coverage and navigating...")
-	if err := chromedp.Run(browserCtx, chromedp.ActionFunc(cov.Start)); err != nil {
+	if err := chromedp.Do(browserCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
+		return cov.Start(ctx)
+	})); err != nil {
 		t.Fatalf("start coverage: %v", err)
 	}
 
 	ctx, timeoutCancel := context.WithTimeout(browserCtx, 60*time.Second)
 	defer timeoutCancel()
 
-	if err := chromedp.Run(ctx, chromedp.Navigate(serverURL)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(serverURL)); err != nil {
 		t.Fatalf("navigate: %v", err)
 	}
 	// Wait for DOMContentLoaded to fire and the app to render.
-	if err := chromedp.Run(ctx, chromedp.WaitVisible("#app", chromedp.ByID)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("app"))); err != nil {
 		t.Fatalf("wait for #app: %v", err)
 	}
 
@@ -130,7 +132,7 @@ func TestSourcemapPipeline_EndToEnd(t *testing.T) {
 
 	// Navigate to counter page (triggers new code paths).
 	t.Log("navigating to #/counter...")
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.Navigate(serverURL+"#/counter"),
 		chromedp.Sleep(500*time.Millisecond),
 	); err != nil {
@@ -140,9 +142,9 @@ func TestSourcemapPipeline_EndToEnd(t *testing.T) {
 	// Click the increment button a few times.
 	t.Log("clicking increment button...")
 	for i := 0; i < 3; i++ {
-		if err := chromedp.Run(ctx,
-			chromedp.WaitVisible("#increment", chromedp.ByID),
-			chromedp.Click("#increment", chromedp.ByID),
+		if err := chromedp.Do(ctx,
+			chromedp.WaitVisible(chromedp.ID("increment")),
+			chromedp.Click(chromedp.ID("increment")),
 			chromedp.Sleep(200*time.Millisecond),
 		); err != nil {
 			t.Logf("click %d: %v (may be expected if DOM re-renders)", i, err)
@@ -158,7 +160,7 @@ func TestSourcemapPipeline_EndToEnd(t *testing.T) {
 
 	// Navigate to about page.
 	t.Log("navigating to #/about...")
-	if err := chromedp.Run(ctx,
+	if err := chromedp.Do(ctx,
 		chromedp.Navigate(serverURL+"#/about"),
 		chromedp.Sleep(500*time.Millisecond),
 	); err != nil {

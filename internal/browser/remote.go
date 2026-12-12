@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/ioutil"
 	"log"
@@ -11,10 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"errors"
-
 	"github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 )
 
 // RemoteDebuggingInfo represents information about Chrome's remote debugging endpoint
@@ -125,14 +125,14 @@ func (b *Browser) ConnectToTab(ctx context.Context, host string, port int, tabID
 // ConnectToExistingTab connects to an existing tab without creating a new one
 func (b *Browser) ConnectToExistingTab(ctx context.Context, browserWSURL string, tabID string) error {
 	// Create a remote allocator pointing to the browser
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, browserWSURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, browserWSURL)
 
 	// Create the browser context with the specific target ID
 	var browserCtx context.Context
 	var browserCancel context.CancelFunc
 
 	opts := []chromedp.ContextOption{
-		chromedp.WithExistingTarget(target.ID(tabID)),
+		chromedp.WithTargetID(target.ID(tabID)), chromedp.WithDetachOnCancel(),
 	}
 
 	opts = append(opts, chromedp.WithErrorf(filteredErrorf))
@@ -141,7 +141,7 @@ func (b *Browser) ConnectToExistingTab(ctx context.Context, browserWSURL string,
 	}
 
 	browserCtx, browserCancel = chromedp.NewContext(allocCtx, opts...)
-	if err := chromedp.Run(browserCtx); err != nil {
+	if err := chromedp.Do(browserCtx); err != nil {
 		browserCancel()
 		allocCancel()
 		return fmt.Errorf("initialize existing tab connection: %w", err)
@@ -156,8 +156,9 @@ func (b *Browser) ConnectToExistingTab(ctx context.Context, browserWSURL string,
 	return nil
 }
 
-// ConnectToTabWebSocket connects to a specific tab via its WebSocket URL
-// Uses WithExistingTarget to attach to the existing tab instead of creating a new one
+// ConnectToTabWebSocket connects to a specific tab via its WebSocket URL.
+// Uses chromedp.WithTargetID and chromedp.WithDetachOnCancel to attach to
+// the existing tab instead of creating a new one.
 func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) error {
 	// Extract the target ID from the WebSocket URL
 	// URL format: ws://localhost:9222/devtools/page/{targetID}
@@ -201,25 +202,26 @@ func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) er
 	}
 
 	// Create a remote allocator pointing to the browser
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, browserWSURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, browserWSURL)
 
 	if b.opts.Verbose {
 		log.Printf("Created remote allocator")
 	}
 
-	// Create a context directly with WithExistingTarget from the allocator
-	// Don't initialize a parent context first - that would create a new tab
+	// Attach directly to the existing target from the allocator with WithTargetID
+	// and WithDetachOnCancel. Don't initialize a parent context first - that would
+	// create a new tab.
 	var tabCtx context.Context
 	var tabCancel context.CancelFunc
 
 	if b.opts.Verbose {
 		tabCtx, tabCancel = chromedp.NewContext(allocCtx,
-			chromedp.WithExistingTarget(target.ID(tabID)),
+			chromedp.WithTargetID(target.ID(tabID)), chromedp.WithDetachOnCancel(),
 			chromedp.WithLogf(log.Printf),
 			chromedp.WithErrorf(filteredErrorf))
 	} else {
 		tabCtx, tabCancel = chromedp.NewContext(allocCtx,
-			chromedp.WithExistingTarget(target.ID(tabID)),
+			chromedp.WithTargetID(target.ID(tabID)), chromedp.WithDetachOnCancel(),
 			chromedp.WithErrorf(filteredErrorf))
 	}
 
@@ -228,7 +230,7 @@ func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) er
 	}
 
 	// Initialize the tab context
-	if err := chromedp.Run(tabCtx); err != nil {
+	if err := chromedp.Do(tabCtx); err != nil {
 		tabCancel()
 		allocCancel()
 		return fmt.Errorf("initializing tab connection: %w", err)
@@ -251,7 +253,7 @@ func (b *Browser) ConnectToTabWebSocket(ctx context.Context, tabWSURL string) er
 // It initializes the connection before returning.
 func (b *Browser) ConnectToWebSocket(ctx context.Context, wsURL string) error {
 	// Create a new context with the WebSocket URL
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, wsURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, wsURL)
 
 	// Create the browser context
 	var browserCtx context.Context
@@ -267,7 +269,7 @@ func (b *Browser) ConnectToWebSocket(ctx context.Context, wsURL string) error {
 		browserCtx, browserCancel = chromedp.NewContext(allocCtx,
 			chromedp.WithErrorf(filteredErrorf))
 	}
-	if err := chromedp.Run(browserCtx); err != nil {
+	if err := chromedp.Do(browserCtx); err != nil {
 		browserCancel()
 		allocCancel()
 		return fmt.Errorf("initialize websocket connection: %w", err)

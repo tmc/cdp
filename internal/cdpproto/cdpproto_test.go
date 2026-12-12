@@ -17,7 +17,7 @@ func TestValid(t *testing.T) {
 		{"Page.startScreencast", true},
 		{"Page.printToPDF", true},
 		{"Network.requestWillBeSent", true}, // an event, not a command
-		{"Page.startScreenRecording", false},
+		{"Page.startScreenRecording", true},
 		{"Runtime.getExecutionContexts", false},
 		{"", false},
 	}
@@ -106,6 +106,9 @@ func TestNoUnknownProtocolMethods(t *testing.T) {
 		for _, r := range refs {
 			if !Valid(r.Name) {
 				rel, _ := filepath.Rel(root, path)
+				if filepath.ToSlash(rel) == "cmd/ndp" && nodeV8OnlyMethods[r.Name] {
+					continue
+				}
 				r.File = filepath.Join(rel, r.File)
 				bad = append(bad, r)
 			}
@@ -121,6 +124,13 @@ func TestNoUnknownProtocolMethods(t *testing.T) {
 			"\tIf it never existed, the call fails at run time with -32601; delete it.",
 			r.File, r.Line, r.Name)
 	}
+}
+
+// nodeV8OnlyMethods lists V8 Inspector methods that Chrome 161 removed from
+// js_protocol.json (and therefore cdproto), but that Node.js LTS releases
+// still support and cmd/ndp uses for hot reload.
+var nodeV8OnlyMethods = map[string]bool{
+	"Debugger.setScriptSource": true,
 }
 
 func moduleRoot(t *testing.T) string {

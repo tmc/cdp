@@ -13,7 +13,7 @@ import (
 
 	cdproto "github.com/chromedp/cdproto/cdp"
 	"github.com/gorilla/websocket"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 type rawCDPResult map[string]any
@@ -141,16 +141,16 @@ func runRawCDP(ctx context.Context, method string, params map[string]any, target
 	}
 
 	var result rawCDPResult
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		execCtx := ctx
+	if err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		var sess cdproto.Session = t
 		if target == "browser" {
 			c := chromedp.FromContext(ctx)
 			if c == nil || c.Browser == nil {
 				return fmt.Errorf("browser executor unavailable")
 			}
-			execCtx = cdproto.WithExecutor(ctx, c.Browser)
+			sess = c.Browser
 		}
-		if err := cdproto.Execute(execCtx, method, params, &result); err != nil {
+		if err := sess.Call(ctx, method, params, &result); err != nil {
 			if isEmptyRawCDPResultError(err) {
 				result = rawCDPResult{}
 				return nil

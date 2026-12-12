@@ -56,11 +56,11 @@ func TestWebSocketCapture(t *testing.T) {
 	// One text frame each direction.
 	handler(&network.EventWebSocketFrameSent{
 		RequestID: reqID,
-		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: `{"hello":"server"}`},
+		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: []byte(`{"hello":"server"}`)},
 	})
 	handler(&network.EventWebSocketFrameReceived{
 		RequestID: reqID,
-		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: `{"hello":"client"}`},
+		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: []byte(`{"hello":"client"}`)},
 	})
 
 	// Large binary frame should be truncated. The CDP encodes binary
@@ -72,7 +72,7 @@ func TestWebSocketCapture(t *testing.T) {
 	}
 	handler(&network.EventWebSocketFrameReceived{
 		RequestID: reqID,
-		Response:  &network.WebSocketFrame{Opcode: 2, PayloadData: base64.StdEncoding.EncodeToString(bigPayload)},
+		Response:  &network.WebSocketFrame{Opcode: 2, PayloadData: bigPayload},
 	})
 
 	handler(&network.EventWebSocketClosed{RequestID: reqID})
@@ -160,7 +160,7 @@ func TestWebSocketCapture_NoStreamingNoOutput(t *testing.T) {
 	handler(&network.EventWebSocketCreated{RequestID: "x", URL: "wss://example.com/"})
 	handler(&network.EventWebSocketFrameReceived{
 		RequestID: "x",
-		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: "hi"},
+		Response:  &network.WebSocketFrame{Opcode: 1, PayloadData: []byte("hi")},
 	})
 	handler(&network.EventWebSocketClosed{RequestID: "x"})
 }

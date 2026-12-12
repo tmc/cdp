@@ -3,18 +3,17 @@ package scrub
 
 import (
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"log"
 	"regexp"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
-//go:generate sh -c "curl -fsSL -o gitleaks.toml.tmp https://raw.githubusercontent.com/gitleaks/gitleaks/09242ce9c8a60d9b051fc2d166f9e849b88c7ac0/config/gitleaks.toml && mv gitleaks.toml.tmp gitleaks.toml"
+//go:generate sh -c "curl -fsSL https://raw.githubusercontent.com/gitleaks/gitleaks/09242ce9c8a60d9b051fc2d166f9e849b88c7ac0/config/gitleaks.toml | python3 -c 'import json,sys,tomllib; d=tomllib.loads(sys.stdin.read()); rules=[{\"id\":r.get(\"id\",\"\"),\"regex\":r[\"regex\"],\"keywords\":r.get(\"keywords\",[])} for r in d.get(\"rules\",[]) if r.get(\"regex\")]; print(json.dumps({\"rules\":rules}, indent=2))' > gitleaks.json.tmp && mv gitleaks.json.tmp gitleaks.json"
 
-//go:embed gitleaks.toml
-var gitleaksConfig string
+//go:embed gitleaks.json
+var gitleaksConfig []byte
 
 // sensitiveHeaders lists header names whose values should be redacted.
 var sensitiveHeaders = map[string]bool{
@@ -56,13 +55,13 @@ type Scrubber struct {
 }
 
 type gitleaksFile struct {
-	Rules []gitleaksRule `toml:"rules"`
+	Rules []gitleaksRule `json:"rules"`
 }
 
 type gitleaksRule struct {
-	ID       string   `toml:"id"`
-	Regex    string   `toml:"regex"`
-	Keywords []string `toml:"keywords"`
+	ID       string   `json:"id"`
+	Regex    string   `json:"regex"`
+	Keywords []string `json:"keywords"`
 }
 
 // New creates a scrubber with default patterns (gitleaks + HAR-specific).
@@ -74,8 +73,8 @@ func New() *Scrubber {
 
 func loadGitleaksRules() []rule {
 	var cfg gitleaksFile
-	if _, err := toml.Decode(gitleaksConfig, &cfg); err != nil {
-		log.Printf("scrub: parsing gitleaks.toml: %v; using HAR-specific patterns only", err)
+	if err := json.Unmarshal(gitleaksConfig, &cfg); err != nil {
+		log.Printf("scrub: parsing gitleaks.json: %v; using HAR-specific patterns only", err)
 		return nil
 	}
 	var rules []rule

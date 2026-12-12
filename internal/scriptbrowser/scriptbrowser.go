@@ -1,10 +1,8 @@
 // Package scriptbrowser lets commands in this module run a cdpscript.Engine
 // against a browser they already own.
 //
-// The browser must be attached to the context through this module's
-// internal/chromedp copy, which code outside the module cannot import. That
-// is why the hook is internal: external callers share a browser with
-// cdpscript.WithRemoteTab instead.
+// The hook stays internal so external callers share a browser through
+// cdpscript.WithRemoteTab instead of depending on chromedp context internals.
 package scriptbrowser
 
 import "context"

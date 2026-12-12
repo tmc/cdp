@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "cdp",
   "display_name": "cdp — Chrome DevTools Protocol",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Drive Chrome over the DevTools Protocol from Claude: navigate, screenshot, extract content, capture HAR, and intercept network traffic.",
   "long_description": "cdp exposes a Chrome DevTools Protocol automation toolkit as MCP tools. It can launch or attach to Chrome, navigate, click and type by selector or coordinate, take screenshots and PDFs, extract text and HTML, capture HAR/HARL network logs, intercept and block requests, manage cookies and storage, and emulate devices. Secrets in captured HAR and source-capture output are redacted by default (disable with -no-scrub).\n\nThe server is the `cdp` binary running in MCP stdio mode. Install it with `go install github.com/tmc/cdp/cmd/cdp@latest` (Go 1.26+), then set the \"Path to the cdp binary\" config to where it landed (the default is ~/go/bin/cdp). The bundle does not embed the binary; it launches your installed copy by absolute path so it works regardless of the desktop app's PATH.",
   "author": {

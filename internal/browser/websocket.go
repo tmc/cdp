@@ -2,17 +2,17 @@ package browser
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	neturl "net/url"
 	"strings"
 	"sync"
 	"time"
 
-	"errors"
-
 	"github.com/chromedp/cdproto/network"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // WebSocketFrame represents a WebSocket frame
@@ -23,6 +23,16 @@ type WebSocketFrame struct {
 	Timestamp time.Time   `json:"timestamp"`
 	Size      int64       `json:"size"`
 	Opcode    int         `json:"opcode"`
+}
+
+// NewWebSocketFrame converts a decoded protocol frame to the monitor's wire format.
+func NewWebSocketFrame(direction string, frame *network.WebSocketFrame) WebSocketFrame {
+	data := string(frame.PayloadData)
+	if frame.Opcode != 1 {
+		data = base64.StdEncoding.EncodeToString(frame.PayloadData)
+	}
+	return WebSocketFrame{Type: frameType(int64(frame.Opcode)), Direction: direction, Data: data,
+		Timestamp: time.Now(), Size: int64(len(data)), Opcode: int(frame.Opcode)}
 }
 
 // WebSocketConnection represents a WebSocket connection
@@ -48,10 +58,12 @@ type WebSocketConnection struct {
 
 // WebSocketMonitor manages WebSocket connections monitoring
 type WebSocketMonitor struct {
-	page        *Page
-	connections map[string]*WebSocketConnection
-	enabled     bool
-	mu          sync.RWMutex
+	lifecycle     sync.Mutex
+	stopListening context.CancelFunc
+	page          *Page
+	connections   map[string]*WebSocketConnection
+	enabled       bool
+	mu            sync.RWMutex
 
 	// Event handlers
 	onFrameReceived func(*WebSocketConnection, *WebSocketFrame)
@@ -71,39 +83,46 @@ func NewWebSocketMonitor(page *Page) *WebSocketMonitor {
 
 // Enable enables WebSocket monitoring
 func (wsm *WebSocketMonitor) Enable() error {
-	wsm.mu.Lock()
-	defer wsm.mu.Unlock()
+	wsm.lifecycle.Lock()
+	defer wsm.lifecycle.Unlock()
 
 	if wsm.enabled {
 		return nil
 	}
 
 	// Enable network domain for WebSocket protocol handshake
-	if err := chromedp.Run(wsm.page.ctx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(wsm.page.ctx, network.Enable, network.EnableParams{}); err != nil {
 		return fmt.Errorf("enabling network domain: %w", err)
 	}
 
 	// Set up event handlers
-	chromedp.ListenTarget(wsm.page.ctx, wsm.handleNetworkEvent)
+	listenCtx, cancel := context.WithCancel(wsm.page.ctx)
+	if err := chromedp.Listen(listenCtx, wsm.handleNetworkEvent); err != nil {
+		cancel()
+		return err
+	}
 
 	// Inject WebSocket monitoring script
 	if err := wsm.injectWebSocketMonitoring(); err != nil {
+		cancel()
 		return fmt.Errorf("injecting WebSocket monitoring script: %w", err)
 	}
 
+	wsm.stopListening = cancel
 	wsm.enabled = true
 	return nil
 }
 
 // Disable disables WebSocket monitoring
 func (wsm *WebSocketMonitor) Disable() error {
-	wsm.mu.Lock()
-	defer wsm.mu.Unlock()
+	wsm.lifecycle.Lock()
+	defer wsm.lifecycle.Unlock()
 
 	if !wsm.enabled {
 		return nil
 	}
 
+	wsm.stopListening()
 	wsm.enabled = false
 	return nil
 }
@@ -256,7 +275,7 @@ func (wsm *WebSocketMonitor) injectWebSocketMonitoring() error {
 		})();
 	`
 
-	return chromedp.Run(wsm.page.ctx, chromedp.Evaluate(script, nil))
+	return chromedp.Do(wsm.page.ctx, chromedp.Evaluate[chromedp.Void](script))
 }
 
 // handleNetworkEvent processes network events for WebSocket handshake
@@ -366,14 +385,7 @@ func (wsm *WebSocketMonitor) handleWebSocketFrameReceived(ev *network.EventWebSo
 	connection.mu.Lock()
 	defer connection.mu.Unlock()
 
-	frame := WebSocketFrame{
-		Type:      wsm.getFrameType(int64(ev.Response.Opcode)),
-		Direction: "received",
-		Data:      ev.Response.PayloadData,
-		Timestamp: time.Now(),
-		Size:      int64(len(ev.Response.PayloadData)),
-		Opcode:    int(ev.Response.Opcode),
-	}
+	frame := NewWebSocketFrame("received", ev.Response)
 
 	connection.Frames = append(connection.Frames, frame)
 	connection.BytesReceived += frame.Size
@@ -397,14 +409,7 @@ func (wsm *WebSocketMonitor) handleWebSocketFrameSent(ev *network.EventWebSocket
 	connection.mu.Lock()
 	defer connection.mu.Unlock()
 
-	frame := WebSocketFrame{
-		Type:      wsm.getFrameType(int64(ev.Response.Opcode)),
-		Direction: "sent",
-		Data:      ev.Response.PayloadData,
-		Timestamp: time.Now(),
-		Size:      int64(len(ev.Response.PayloadData)),
-		Opcode:    int(ev.Response.Opcode),
-	}
+	frame := NewWebSocketFrame("sent", ev.Response)
 
 	connection.Frames = append(connection.Frames, frame)
 	connection.BytesSent += frame.Size
@@ -454,8 +459,8 @@ func (wsm *WebSocketMonitor) handleWebSocketFrameError(ev *network.EventWebSocke
 	}
 }
 
-// getFrameType converts opcode to frame type
-func (wsm *WebSocketMonitor) getFrameType(opcode int64) string {
+// frameType converts opcode to frame type
+func frameType(opcode int64) string {
 	switch opcode {
 	case 0x1:
 		return "text"
@@ -552,8 +557,8 @@ func (wsm *WebSocketMonitor) SendMessage(connectionID string, message interface{
 		})()
 	`, connectionID, messageData)
 
-	var result bool
-	if err := chromedp.Run(wsm.page.ctx, chromedp.Evaluate(script, &result)); err != nil {
+	result, err := chromedp.Run(wsm.page.ctx, chromedp.Evaluate[bool](script))
+	if err != nil {
 		return fmt.Errorf("sending WebSocket message: %w", err)
 	}
 

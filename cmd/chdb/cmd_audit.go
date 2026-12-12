@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/audits"
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var auditDuration time.Duration
@@ -45,17 +46,19 @@ func runAudit(ctx context.Context, tabID string) error {
 	issues := make([]*audits.InspectorIssue, 0)
 
 	// Listen for issues
-	chromedp.ListenTarget(debugger.chromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(debugger.chromeCtx, func(ev any) {
 		switch e := ev.(type) {
 		case *audits.EventIssueAdded:
 			issues = append(issues, e.Issue)
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("failed to listen for audits: %w", err)
+	}
 
 	log.Printf("Running audit for %v...", auditDuration)
 
 	// Enable Audits domain
-	if err := chromedp.Run(debugger.chromeCtx, audits.Enable()); err != nil {
+	if _, err := chromedp.Call(debugger.chromeCtx, audits.Enable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("failed to enable audits: %w", err)
 	}
 

@@ -8,9 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var unminifyOutDir string
@@ -89,19 +90,16 @@ func runUnminify(ctx context.Context, tabID, url string) error {
 
 func fetchScriptContent(ctx context.Context, d *ChromeDebugger, url string) (string, error) {
 	// Enable page domain
-	if err := chromedp.Run(d.chromeCtx, page.Enable()); err != nil {
+	if _, err := chromedp.Call(d.chromeCtx, page.Enable, page.EnableParams{}); err != nil {
 		return "", err
 	}
 
 	// Get resource tree
-	var tree *page.FrameResourceTree
-	if err := chromedp.Run(d.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		tree, err = page.GetResourceTree().Do(ctx)
-		return err
-	})); err != nil {
+	treeRes, err := chromedp.Call(d.chromeCtx, page.GetResourceTree, cdp.Empty{})
+	if err != nil {
 		return "", fmt.Errorf("failed to get resource tree: %w", err)
 	}
+	tree := treeRes.FrameTree
 
 	// Recursive finder
 	var result []byte
@@ -118,11 +116,11 @@ func fetchScriptContent(ctx context.Context, d *ChromeDebugger, url string) (str
 		// Check frame main resource
 		if frame.Frame.URL == targetURL {
 			// Found in frame main resource
-			if err := chromedp.Run(d.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-				var err error
-				result, err = page.GetResourceContent(frame.Frame.ID, url).Do(ctx)
-				return err
-			})); err == nil {
+			if res, err := chromedp.Call(d.chromeCtx, page.GetResourceContent, page.GetResourceContentParams{
+				FrameID: frame.Frame.ID,
+				URL:     url,
+			}); err == nil {
+				result = res.Content
 				found = true
 				return
 			}
@@ -131,11 +129,11 @@ func fetchScriptContent(ctx context.Context, d *ChromeDebugger, url string) (str
 		// Check resources
 		for _, res := range frame.Resources {
 			if res.URL == targetURL {
-				if err := chromedp.Run(d.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					var err error
-					result, err = page.GetResourceContent(frame.Frame.ID, url).Do(ctx)
-					return err
-				})); err == nil {
+				if contentRes, err := chromedp.Call(d.chromeCtx, page.GetResourceContent, page.GetResourceContentParams{
+					FrameID: frame.Frame.ID,
+					URL:     url,
+				}); err == nil {
+					result = contentRes.Content
 					found = true
 					return
 				}

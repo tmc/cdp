@@ -27,15 +27,17 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/tmc/cdp/internal/browser"
 	"github.com/tmc/cdp/internal/browserprofile"
 	"github.com/tmc/cdp/internal/cdpproxy"
-	"github.com/tmc/cdp/internal/chromedp"
 	"github.com/tmc/cdp/internal/discovery"
 	"github.com/tmc/cdp/internal/htmltomd"
 	harrecorder "github.com/tmc/cdp/internal/recorder"
@@ -973,7 +975,7 @@ func setCustomHeaders(ctx context.Context, headers map[string]interface{}) error
 	}
 
 	// Enable network events
-	if err := chromedp.Run(ctx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
 		return err
 	}
 
@@ -984,7 +986,7 @@ func setCustomHeaders(ctx context.Context, headers map[string]interface{}) error
 	}
 
 	// Set extra HTTP headers
-	if err := chromedp.Run(ctx, network.SetExtraHTTPHeaders(headersMap)); err != nil {
+	if _, err := chromedp.Call(ctx, network.SetExtraHTTPHeaders, network.SetExtraHTTPHeadersParams{Headers: headersMap}); err != nil {
 		return err
 	}
 
@@ -1122,8 +1124,11 @@ type AllTabsMonitor struct {
 // NewAllTabsMonitor creates a new monitor for all tabs.
 func NewAllTabsMonitor(ctx context.Context, recorder *harrecorder.Recorder, verbose bool) *AllTabsMonitor {
 	return newAllTabsMonitor(ctx, verbose, func(targetCtx context.Context) error {
-		chromedp.ListenTarget(targetCtx, recorder.HandleNetworkEvent(targetCtx))
-		return chromedp.Run(targetCtx, network.Enable())
+		if err := chromedp.Listen(targetCtx, recorder.HandleNetworkEvent(targetCtx)); err != nil {
+			return err
+		}
+		_, err := chromedp.Call(targetCtx, network.Enable, network.EnableParams{})
+		return err
 	})
 }
 
@@ -1141,12 +1146,12 @@ func newAllTabsMonitor(ctx context.Context, verbose bool, attach func(context.Co
 // Start begins monitoring all tabs.
 func (m *AllTabsMonitor) Start() error {
 	// Enable target discovery to get notified of all targets
-	if err := chromedp.Run(m.ctx, target.SetDiscoverTargets(true)); err != nil {
+	if _, err := chromedp.CallBrowser(m.ctx, target.SetDiscoverTargets, target.SetDiscoverTargetsParams{Discover: true}); err != nil {
 		return fmt.Errorf("enable target discovery: %w", err)
 	}
 
 	// Listen for new targets
-	chromedp.ListenBrowser(m.ctx, func(ev interface{}) {
+	_ = chromedp.ListenBrowser(m.ctx, func(ev interface{}) {
 		switch e := ev.(type) {
 		case *target.EventTargetCreated:
 			if e.TargetInfo.Type == "page" {
@@ -1209,7 +1214,7 @@ func (m *AllTabsMonitor) attachToTarget(targetID target.ID) error {
 		return nil // Already attached
 	}
 
-	targetCtx, cancel := chromedp.NewContext(m.ctx, chromedp.WithExistingTarget(targetID))
+	targetCtx, cancel := chromedp.NewContext(m.ctx, chromedp.WithTargetID(targetID), chromedp.WithDetachOnCancel())
 	cancel = sync.OnceFunc(cancel)
 	m.attachedTargets[targetID] = cancel
 	m.pending.Add(1)
@@ -2058,7 +2063,7 @@ func main() {
 			}
 
 			if targetTabID != "" {
-				opts = append(opts, chromedp.WithExistingTarget(target.ID(targetTabID)))
+				opts = append(opts, chromedp.WithTargetID(target.ID(targetTabID)), chromedp.WithDetachOnCancel())
 				// Use existing target without managing its lifecycle
 				opts = append(opts, chromedp.WithBrowserOption(
 					chromedp.WithBrowserDebugf(func(s string, i ...interface{}) {
@@ -2142,23 +2147,25 @@ func main() {
 					} else {
 						// Standard single-target monitoring
 						// Enable network monitoring
-						if err := chromedp.Run(browserCtx, network.Enable()); err != nil {
+						if _, err := chromedp.Call(browserCtx, network.Enable, network.EnableParams{}); err != nil {
 							exitWithError(ExitGeneralError, ErrorTypeNetwork, "Failed to enable network monitoring: %v", err)
 						}
 
 						// Set up network event listeners based on mode
 						if harMode == "enhanced" {
-							chromedp.ListenTarget(browserCtx, enhancedRecorder.HandleNetworkEvent(browserCtx))
+							_ = chromedp.Listen(browserCtx, enhancedRecorder.HandleNetworkEvent(browserCtx))
 
 							// Enable Fetch domain interception for shell mode.
-							if err := chromedp.Run(browserCtx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{
-								{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
-							})); err != nil {
+							if _, err := chromedp.Call(browserCtx, fetch.Enable, fetch.EnableParams{
+								Patterns: []*fetch.RequestPattern{
+									{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
+								},
+							}); err != nil {
 								if verbose {
 									log.Printf("Warning: failed to enable Fetch domain: %v", err)
 								}
 							} else {
-								chromedp.ListenTarget(browserCtx, enhancedRecorder.HandleFetchEvent(browserCtx))
+								_ = chromedp.Listen(browserCtx, enhancedRecorder.HandleFetchEvent(browserCtx))
 								if verbose {
 									log.Printf("Fetch domain interception enabled for response body capture")
 								}
@@ -2170,10 +2177,9 @@ func main() {
 								"fetch-capture":  harrecorder.FetchCaptureScript,
 								"webrtc-capture": harrecorder.WebRTCCaptureScript,
 							} {
-								if err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-									_, err := page.AddScriptToEvaluateOnNewDocument(script).Do(ctx)
-									return err
-								})); err != nil {
+								if _, err := chromedp.Call(browserCtx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+									Source: script,
+								}); err != nil {
 									if verbose {
 										log.Printf("Warning: failed to inject %s script: %v", name, err)
 									}
@@ -2183,7 +2189,7 @@ func main() {
 							}
 
 							// Route structured capture console messages to recorder.
-							chromedp.ListenTarget(browserCtx, func(ev interface{}) {
+							_ = chromedp.Listen(browserCtx, func(ev interface{}) {
 								if ce, ok := ev.(*runtime.EventConsoleAPICalled); ok {
 									enhancedRecorder.HandleConsoleCapture(ce)
 								}
@@ -2193,7 +2199,7 @@ func main() {
 								fmt.Printf("Recording network traffic to: %s (enhanced mode)\n", harFile)
 							}
 						} else {
-							chromedp.ListenTarget(browserCtx, func(ev interface{}) {
+							_ = chromedp.Listen(browserCtx, func(ev interface{}) {
 								switch ev := ev.(type) {
 								case *network.EventResponseReceived:
 									if verbose {
@@ -2286,14 +2292,16 @@ func main() {
 						exitWithError(ExitGeneralError, ErrorTypeNetwork, "Failed to set custom headers: %v", err)
 					}
 
-					var renderTasks []chromedp.Action
+					var renderTasks []chromedp.Action[chromedp.Void]
 					renderTasks = append(renderTasks, chromedp.Navigate(url))
 					if waitReady {
-						renderTasks = append(renderTasks, chromedp.WaitReady("body", chromedp.ByQuery))
+						renderTasks = append(renderTasks, chromedp.WaitReady(chromedp.CSS("body")))
 					}
-					var html string
-					renderTasks = append(renderTasks, chromedp.OuterHTML(renderSelector, &html, chromedp.ByQuery))
-					if err := chromedp.Run(browserCtx, renderTasks...); err != nil {
+					if err := chromedp.Do(browserCtx, renderTasks...); err != nil {
+						exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to render page: %v", err)
+					}
+					html, err := chromedp.Run(browserCtx, chromedp.OuterHTML(chromedp.CSS(renderSelector)))
+					if err != nil {
 						exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to render page: %v", err)
 					}
 
@@ -2313,14 +2321,16 @@ func main() {
 					}
 
 					extractionCode := buildExtractionScript(extractSelector, extractMode)
-					var extractTasks []chromedp.Action
+					var extractTasks []chromedp.Action[chromedp.Void]
 					extractTasks = append(extractTasks, chromedp.Navigate(url))
 					if waitReady {
-						extractTasks = append(extractTasks, chromedp.WaitReady("body", chromedp.ByQuery))
+						extractTasks = append(extractTasks, chromedp.WaitReady(chromedp.CSS("body")))
 					}
-					var result *runtime.RemoteObject
-					extractTasks = append(extractTasks, chromedp.Evaluate(extractionCode, &result))
-					if err := chromedp.Run(browserCtx, extractTasks...); err != nil {
+					if err := chromedp.Do(browserCtx, extractTasks...); err != nil {
+						exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to extract content: %v", err)
+					}
+					result, err := chromedp.Run(browserCtx, chromedp.Evaluate[*runtime.RemoteObject](extractionCode))
+					if err != nil {
 						exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to extract content: %v", err)
 					}
 
@@ -2348,7 +2358,7 @@ func main() {
 						if err := setCustomHeaders(browserCtx, customHeaders); err != nil && verbose {
 							log.Printf("Warning: Failed to set custom headers: %v", err)
 						}
-						if err := chromedp.Run(browserCtx, chromedp.Navigate(url)); err != nil {
+						if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
 							exitWithError(ExitNavigationError, ErrorTypeNavigation, "Failed to navigate to %s: %v", url, err)
 						}
 						// Wait for page load + network idle if requested
@@ -2371,14 +2381,9 @@ func main() {
 									setTimeout(() => resolve(true), 1000);
 								}
 							})`
-							var ready bool
-							if err := chromedp.Run(browserCtx,
-								chromedp.WaitReady("body", chromedp.ByQuery),
-								chromedp.Evaluate(waitScript, &ready,
-									func(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-										return p.WithAwaitPromise(true)
-									},
-								),
+							if err := chromedp.Do(browserCtx,
+								chromedp.WaitReady(chromedp.CSS("body")),
+								chromedp.Evaluate[chromedp.Void](waitScript, chromedp.EvalAwaitPromise),
 							); err != nil && verbose {
 								log.Printf("Warning: wait-ready failed: %v", err)
 							}
@@ -2391,15 +2396,13 @@ func main() {
 					// Build evaluate options
 					var evalOpts []chromedp.EvaluateOption
 					if awaitPromise {
-						evalOpts = append(evalOpts, func(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-							return p.WithAwaitPromise(true)
-						})
+						evalOpts = append(evalOpts, chromedp.EvalAwaitPromise)
 					}
 
 					// Execute scripts sequentially in the same browser context
 					for scriptIdx, jsCode := range jsScripts {
-						var result *runtime.RemoteObject
-						if err := chromedp.Run(browserCtx, chromedp.Evaluate(jsCode, &result, evalOpts...)); err != nil {
+						result, err := chromedp.Run(browserCtx, chromedp.Evaluate[*runtime.RemoteObject](jsCode, evalOpts...))
+						if err != nil {
 							// Provide improved error messages with context, including script index
 							errorMsg := fmt.Sprintf("script %d: ", scriptIdx+1)
 							if strings.Contains(err.Error(), "SyntaxError") {
@@ -2483,7 +2486,7 @@ func main() {
 						if err := setCustomHeaders(browserCtx, customHeaders); err != nil && verbose {
 							log.Printf("Warning: Failed to set custom headers: %v", err)
 						}
-						if err := chromedp.Run(browserCtx, chromedp.Navigate(url)); err != nil {
+						if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
 							exitWithError(ExitNavigationError, ErrorTypeNavigation, "Failed to navigate to %s: %v", url, err)
 						}
 						if waitReady {
@@ -2505,14 +2508,9 @@ func main() {
 									setTimeout(() => resolve(true), 1000);
 								}
 							})`
-							var ready bool
-							if err := chromedp.Run(browserCtx,
-								chromedp.WaitReady("body", chromedp.ByQuery),
-								chromedp.Evaluate(waitScript, &ready,
-									func(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-										return p.WithAwaitPromise(true)
-									},
-								),
+							if err := chromedp.Do(browserCtx,
+								chromedp.WaitReady(chromedp.CSS("body")),
+								chromedp.Evaluate[chromedp.Void](waitScript, chromedp.EvalAwaitPromise),
 							); err != nil && verbose {
 								log.Printf("Warning: wait-ready failed: %v", err)
 							}
@@ -2531,7 +2529,7 @@ func main() {
 						log.Printf("Warning: Failed to set custom headers: %v", err)
 					}
 
-					if err := chromedp.Run(browserCtx, chromedp.Navigate(url)); err != nil {
+					if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
 						if verbose {
 							log.Printf("Failed to navigate to %s: %v", url, err)
 						}
@@ -2689,7 +2687,8 @@ func main() {
 			}
 			ctxOpts := []chromedp.ContextOption{
 				chromedp.WithErrorf(filteredErrorf),
-				chromedp.WithExistingTarget(target.ID(targetTab.ID)),
+				chromedp.WithTargetID(target.ID(targetTab.ID)),
+				chromedp.WithDetachOnCancel(),
 			}
 			if verbose {
 				ctxOpts = append(ctxOpts, chromedp.WithLogf(filteredLogf))
@@ -2841,7 +2840,7 @@ func main() {
 			}
 
 			if debugPort > 0 {
-				opts = append(opts, chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", debugPort)))
+				opts = append(opts, remote.WebSocket, chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", debugPort)))
 			}
 
 			// Add Chrome path if specified or discovered
@@ -2896,7 +2895,7 @@ func main() {
 					log.Println("Initializing browser with profile...")
 				}
 				// Ensure browser is fully started and profile is loaded before any navigation
-				if err := chromedp.Run(browserCtx); err != nil {
+				if err := chromedp.Do(browserCtx); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to initialize browser with profile: %v", err)
 				}
 				if verbose {
@@ -2908,7 +2907,7 @@ func main() {
 			// This ensures all CDP traffic goes through the observer
 			if proxyConnectViaRemote {
 				// First, ensure browser is fully started
-				if err := chromedp.Run(browserCtx); err != nil {
+				if err := chromedp.Do(browserCtx); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to start browser: %v", err)
 				}
 
@@ -2999,15 +2998,13 @@ func main() {
 				}
 
 				// Enable network domain, then attach listeners using browserCtx.
-				// Using browserCtx (not an ActionFunc ctx) ensures GetResponseBody
-				// calls in the recorder goroutines have a valid executor.
-				if err := chromedp.Run(browserCtx, network.Enable()); err != nil {
+				if _, err := chromedp.Call(browserCtx, network.Enable, network.EnableParams{}); err != nil {
 					exitWithError(ExitGeneralError, ErrorTypeNetwork, "Failed to enable network monitoring: %v", err)
 				}
 				if harMode == "enhanced" {
-					chromedp.ListenTarget(browserCtx, enhancedRecorder.HandleNetworkEvent(browserCtx))
+					_ = chromedp.Listen(browserCtx, enhancedRecorder.HandleNetworkEvent(browserCtx))
 				} else {
-					chromedp.ListenTarget(browserCtx, func(ev interface{}) {
+					_ = chromedp.Listen(browserCtx, func(ev interface{}) {
 						switch ev := ev.(type) {
 						case *network.EventResponseReceived:
 							if verbose {
@@ -3050,14 +3047,16 @@ func main() {
 				// Enable Fetch domain interception to capture gRPC-Web and
 				// other streaming fetch traffic that the Network domain misses.
 				if harMode == "enhanced" {
-					if err := chromedp.Run(browserCtx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{
-						{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
-					})); err != nil {
+					if _, err := chromedp.Call(browserCtx, fetch.Enable, fetch.EnableParams{
+						Patterns: []*fetch.RequestPattern{
+							{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
+						},
+					}); err != nil {
 						if verbose {
 							log.Printf("Warning: failed to enable Fetch domain: %v", err)
 						}
 					} else {
-						chromedp.ListenTarget(browserCtx, enhancedRecorder.HandleFetchEvent(browserCtx))
+						_ = chromedp.Listen(browserCtx, enhancedRecorder.HandleFetchEvent(browserCtx))
 						if verbose {
 							log.Printf("Fetch domain interception enabled for response body capture")
 						}
@@ -3069,10 +3068,9 @@ func main() {
 						"fetch-capture":  harrecorder.FetchCaptureScript,
 						"webrtc-capture": harrecorder.WebRTCCaptureScript,
 					} {
-						if err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-							_, err := page.AddScriptToEvaluateOnNewDocument(script).Do(ctx)
-							return err
-						})); err != nil {
+						if _, err := chromedp.Call(browserCtx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+							Source: script,
+						}); err != nil {
 							if verbose {
 								log.Printf("Warning: failed to inject %s script: %v", name, err)
 							}
@@ -3082,7 +3080,7 @@ func main() {
 					}
 
 					// Route structured capture console messages to recorder.
-					chromedp.ListenTarget(browserCtx, func(ev interface{}) {
+					_ = chromedp.Listen(browserCtx, func(ev interface{}) {
 						if ce, ok := ev.(*runtime.EventConsoleAPICalled); ok {
 							enhancedRecorder.HandleConsoleCapture(ce)
 						}
@@ -3109,18 +3107,20 @@ func main() {
 
 			// Handle render as markdown if provided (for new Chrome instances)
 			if renderSelector != "" {
-				if err := chromedp.Run(browserCtx); err != nil {
+				if err := chromedp.Do(browserCtx); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to start browser context: %v", err)
 				}
 
-				var renderTasks []chromedp.Action
+				var renderTasks []chromedp.Action[chromedp.Void]
 				renderTasks = append(renderTasks, chromedp.Navigate(url))
 				if waitReady {
-					renderTasks = append(renderTasks, chromedp.WaitReady("body", chromedp.ByQuery))
+					renderTasks = append(renderTasks, chromedp.WaitReady(chromedp.CSS("body")))
 				}
-				var html string
-				renderTasks = append(renderTasks, chromedp.OuterHTML(renderSelector, &html, chromedp.ByQuery))
-				if err := chromedp.Run(browserCtx, renderTasks...); err != nil {
+				if err := chromedp.Do(browserCtx, renderTasks...); err != nil {
+					exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to render page: %v", err)
+				}
+				html, err := chromedp.Run(browserCtx, chromedp.OuterHTML(chromedp.CSS(renderSelector)))
+				if err != nil {
 					exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to render page: %v", err)
 				}
 
@@ -3135,16 +3135,16 @@ func main() {
 			// Handle CSS selector extraction if provided (for new Chrome instances)
 			if extractSelector != "" {
 				// Ensure browser is fully started before executing extraction
-				if err := chromedp.Run(browserCtx); err != nil {
+				if err := chromedp.Do(browserCtx); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to start browser context: %v", err)
 				}
 
 				extractionCode := buildExtractionScript(extractSelector, extractMode)
-				var result *runtime.RemoteObject
-				if err := chromedp.Run(browserCtx,
-					chromedp.Navigate(url),
-					chromedp.Evaluate(extractionCode, &result),
-				); err != nil {
+				if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
+					exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to extract content: %v", err)
+				}
+				result, err := chromedp.Run(browserCtx, chromedp.Evaluate[*runtime.RemoteObject](extractionCode))
+				if err != nil {
 					exitWithError(ExitGeneralError, ErrorTypeGeneral, "Failed to extract content: %v", err)
 				}
 
@@ -3168,7 +3168,7 @@ func main() {
 			// Execute JavaScript and/or take screenshots (for new Chrome instances)
 			if len(jsScripts) > 0 || screenshotRequested {
 				// Ensure browser is fully started before executing JavaScript
-				if err := chromedp.Run(browserCtx); err != nil {
+				if err := chromedp.Do(browserCtx); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to start browser context: %v", err)
 				}
 
@@ -3177,13 +3177,16 @@ func main() {
 				results = make([]interface{}, len(jsScripts))
 
 				// Build tasks for navigation and script execution
-				var tasks []chromedp.Action
+				var tasks []chromedp.Action[chromedp.Void]
 				scriptResults := make([]*runtime.RemoteObject, len(jsScripts))
 
 				// Set up console monitoring if requested
 				if monitorConsole {
-					chromedp.ListenTarget(browserCtx, consoleListener(verbose, consoleStacks))
-					tasks = append(tasks, runtime.Enable())
+					_ = chromedp.Listen(browserCtx, consoleListener(verbose, consoleStacks))
+					tasks = append(tasks, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+						_, err := cdp.Call(ctx, t, runtime.Enable, cdp.Empty{})
+						return err
+					}))
 				}
 
 				// First action: navigate to URL
@@ -3193,9 +3196,9 @@ func main() {
 				if waitReady {
 					tasks = append(tasks,
 						// Wait for document.readyState === 'complete'
-						chromedp.WaitReady("body", chromedp.ByQuery),
+						chromedp.WaitReady(chromedp.CSS("body")),
 						// Wait for network idle (no new requests for 500ms)
-						chromedp.ActionFunc(func(ctx context.Context) error {
+						chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 							const waitScript = `new Promise(resolve => {
 								let timer;
 								const check = () => {
@@ -3227,12 +3230,8 @@ func main() {
 									setTimeout(() => resolve(true), 1000);
 								}
 							})`
-							var result bool
-							return chromedp.Evaluate(waitScript, &result,
-								func(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-									return p.WithAwaitPromise(true)
-								},
-							).Do(ctx)
+							_, err := chromedp.Evaluate[bool](waitScript, chromedp.EvalAwaitPromise)(ctx, t)
+							return err
 						}),
 					)
 				}
@@ -3240,17 +3239,22 @@ func main() {
 				// Build evaluate actions for all scripts
 				var evalOpts []chromedp.EvaluateOption
 				if awaitPromise {
-					evalOpts = append(evalOpts, func(p *runtime.EvaluateParams) *runtime.EvaluateParams {
-						return p.WithAwaitPromise(true)
-					})
+					evalOpts = append(evalOpts, chromedp.EvalAwaitPromise)
 				}
 				for i, jsCode := range jsScripts {
 					idx := i
 					code := jsCode
-					tasks = append(tasks, chromedp.Evaluate(code, &scriptResults[idx], evalOpts...))
+					tasks = append(tasks, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+						res, err := chromedp.Evaluate[*runtime.RemoteObject](code, evalOpts...)(ctx, t)
+						if err != nil {
+							return err
+						}
+						scriptResults[idx] = res
+						return nil
+					}))
 				}
 
-				if err := chromedp.Run(browserCtx, tasks...); err != nil {
+				if err := chromedp.Do(browserCtx, tasks...); err != nil {
 					// Provide improved error messages with context
 					for scriptIdx, jsCode := range jsScripts {
 						errorMsg := fmt.Sprintf("script %d: ", scriptIdx+1)
@@ -3341,7 +3345,7 @@ func main() {
 					log.Printf("Network monitoring is active, proceeding with navigation...")
 				}
 
-				if err := chromedp.Run(browserCtx, chromedp.Navigate(url)); err != nil {
+				if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
 					exitWithError(ExitNavigationError, ErrorTypeNavigation, "Failed to navigate to %s: %v", url, err)
 				}
 
@@ -3387,7 +3391,7 @@ func main() {
 			// skip navigation when --url was not given so we don't clobber
 			// the existing target.
 			if url != "about:blank" {
-				if err := chromedp.Run(browserCtx, chromedp.Navigate(url)); err != nil {
+				if err := chromedp.Do(browserCtx, chromedp.Navigate(url)); err != nil {
 					exitWithError(ExitBrowserError, ErrorTypeBrowser, "Error launching Chrome: %v", err)
 				}
 			}
@@ -3409,10 +3413,10 @@ func main() {
 			// Register the listener on browserCtx (long-lived) BEFORE
 			// calling sc.Enable, so the initial scriptParsed burst that
 			// Debugger.enable triggers is delivered. Registering it on
-			// the ActionFunc's ctx (which is canceled when the action
+			// the chromedp.Func callback's ctx (which is canceled when the action
 			// returns) would leave the listener immediately stale.
-			chromedp.ListenTarget(browserCtx, sc.Listener(browserCtx))
-			if err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
+			_ = chromedp.Listen(browserCtx, sc.Listener(browserCtx))
+			if err := chromedp.Do(browserCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				return sc.Enable(ctx)
 			})); err != nil {
 				log.Printf("Warning: failed to enable source capture in %s: %v", sourcesDir, err)
@@ -3420,7 +3424,7 @@ func main() {
 				sourceCollector = sc
 				defer func() {
 					sc.Close() // drain background goroutine
-					if err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
+					if err := chromedp.Do(browserCtx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 						return sc.CaptureAll(ctx)
 					})); err != nil && verbose {
 						log.Printf("Warning: source capture errors: %v", err)
@@ -3581,8 +3585,8 @@ func main() {
 						continue
 					}
 					script := string(scriptBytes)
-					var result interface{}
-					if err := chromedp.Run(browserCtx, chromedp.Evaluate(script, &result)); err != nil {
+					result, err := chromedp.Run(browserCtx, chromedp.Evaluate[any](script))
+					if err != nil {
 						fmt.Printf("Error: %v\n", err)
 						continue
 					}
@@ -3766,7 +3770,7 @@ func main() {
 						url = strings.TrimSpace(parts[1])
 					}
 					newCtx, _ := chromedp.NewContext(browserCtx)
-					if err := chromedp.Run(newCtx, chromedp.Navigate(url)); err != nil {
+					if err := chromedp.Do(newCtx, chromedp.Navigate(url)); err != nil {
 						fmt.Printf("Error creating tab: %v\n", err)
 					} else {
 						browserCtx = newCtx
@@ -3808,8 +3812,8 @@ func main() {
 					if found == nil {
 						fmt.Printf("No tab matching '%s'\n", selector)
 					} else {
-						newCtx, _ := chromedp.NewContext(browserCtx, chromedp.WithExistingTarget(found.TargetID))
-						if err := chromedp.Run(newCtx, chromedp.ActionFunc(func(ctx context.Context) error { return nil })); err != nil {
+						newCtx, _ := chromedp.NewContext(browserCtx, chromedp.WithTargetID(found.TargetID), chromedp.WithDetachOnCancel())
+						if err := chromedp.Do(newCtx); err != nil {
 							fmt.Printf("Error switching to tab: %v\n", err)
 						} else {
 							browserCtx = newCtx
@@ -3821,7 +3825,7 @@ func main() {
 							// listener is stranded on the previous
 							// target's session and tab N capture is silent.
 							if sourceCollector != nil {
-								chromedp.ListenTarget(newCtx, sourceCollector.Listener(newCtx))
+								_ = chromedp.Listen(newCtx, sourceCollector.Listener(newCtx))
 								if err := sourceCollector.AttachToTarget(newCtx); err != nil && verbose {
 									log.Printf("Warning: source capture re-attach: %v", err)
 								}
@@ -3943,8 +3947,7 @@ func handleSourcesCommand(ctx context.Context, parts []string) error {
 	}
 
 	// Use JavaScript to get all scripts and stylesheets from the DOM
-	var sourcesJS string
-	err := chromedp.Run(ctx, chromedp.Evaluate(`
+	sourcesJS, err := chromedp.Run(ctx, chromedp.Evaluate[string](`
 		(() => {
 			const sources = [];
 
@@ -3996,7 +3999,7 @@ func handleSourcesCommand(ctx context.Context, parts []string) error {
 
 			return JSON.stringify(sources, null, 2);
 		})()
-	`, &sourcesJS))
+	`))
 
 	if err != nil {
 		return fmt.Errorf("getting sources: %w", err)
@@ -4162,15 +4165,15 @@ func consoleListener(verbose, showStacks bool) func(interface{}) {
 			}
 			msg := strings.Join(args, " ")
 			switch ev.Type {
-			case runtime.APITypeError:
+			case runtime.ConsoleAPICalledTypeError:
 				fmt.Fprintf(os.Stderr, "\033[31m[console.error]\033[0m %s\n", msg)
-			case runtime.APITypeWarning:
+			case runtime.ConsoleAPICalledTypeWarning:
 				fmt.Fprintf(os.Stderr, "\033[33m[console.warn]\033[0m %s\n", msg)
-			case runtime.APITypeDebug:
+			case runtime.ConsoleAPICalledTypeDebug:
 				if verbose {
 					fmt.Fprintf(os.Stderr, "\033[90m[console.debug]\033[0m %s\n", msg)
 				}
-			case runtime.APITypeInfo:
+			case runtime.ConsoleAPICalledTypeInfo:
 				fmt.Fprintf(os.Stderr, "\033[34m[console.info]\033[0m %s\n", msg)
 			default:
 				fmt.Fprintf(os.Stderr, "[console.log] %s\n", msg)
@@ -4244,14 +4247,17 @@ func handleScreenshotCommand(ctx context.Context, args string, outputFormat stri
 	}
 
 	var buf []byte
+	var err error
 	if selector != "" {
 		// Element screenshot via CSS selector
-		if err := chromedp.Run(ctx, chromedp.Screenshot(selector, &buf, chromedp.ByQuery)); err != nil {
+		buf, err = chromedp.Run(ctx, chromedp.Screenshot(chromedp.CSS(selector)))
+		if err != nil {
 			return fmt.Errorf("screenshot selector %q: %w", selector, err)
 		}
 	} else {
 		// Full-page screenshot
-		if err := chromedp.Run(ctx, chromedp.FullScreenshot(&buf, 100)); err != nil {
+		buf, err = chromedp.Run(ctx, chromedp.FullScreenshot(100))
+		if err != nil {
 			return fmt.Errorf("full screenshot: %w", err)
 		}
 	}
@@ -4288,8 +4294,8 @@ func handleScreenshotCommand(ctx context.Context, args string, outputFormat stri
 // startConsoleMonitor enables the Runtime domain and installs a listener for
 // console API calls and uncaught exceptions.
 func startConsoleMonitor(ctx context.Context, verbose, showStacks bool) {
-	chromedp.ListenTarget(ctx, consoleListener(verbose, showStacks))
-	if err := chromedp.Run(ctx, runtime.Enable()); err != nil {
+	_ = chromedp.Listen(ctx, consoleListener(verbose, showStacks))
+	if _, err := chromedp.Call(ctx, runtime.Enable, cdp.Empty{}); err != nil {
 		if verbose {
 			log.Printf("Warning: failed to enable Runtime domain for console monitoring: %v", err)
 		}
@@ -4455,10 +4461,10 @@ func handleEnhancedMode(command string, interactive bool, cfg fullCaptureConfig)
 
 			// Ensure we have a page target attached (needed for CDP domain commands
 			// like debugger.Enable used by source capture).
-			if err := chromedp.Run(chromeCtx, chromedp.Evaluate("1", nil)); err != nil {
+			if err := chromedp.Do(chromeCtx, chromedp.Evaluate[chromedp.Void]("1")); err != nil {
 				exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to attach to browser: %v", err)
 			}
-			if err := chromedp.Run(chromeCtx, page.Enable()); err != nil {
+			if _, err := chromedp.Call(chromeCtx, page.Enable, page.EnableParams{}); err != nil {
 				exitWithError(ExitBrowserError, ErrorTypeBrowser, "Failed to enable page events: %v", err)
 			}
 
@@ -4479,7 +4485,7 @@ func handleEnhancedMode(command string, interactive bool, cfg fullCaptureConfig)
 				// Register the listener on chromeCtx (long-lived) BEFORE
 				// calling sc.Enable, so the initial scriptParsed burst
 				// that Debugger.enable triggers is delivered.
-				chromedp.ListenTarget(chromeCtx, sc.Listener(chromeCtx))
+				_ = chromedp.Listen(chromeCtx, sc.Listener(chromeCtx))
 				if err := sc.Enable(chromeCtx); err != nil {
 					chromeCancel()
 					exitWithError(ExitGeneralError, ErrorTypeGeneral,
@@ -4524,24 +4530,26 @@ func handleEnhancedMode(command string, interactive bool, cfg fullCaptureConfig)
 				attachTrafficCapture = func(ctx context.Context) {
 					// Enable page events so frameNavigated updates the capture
 					// group when this tab navigates.
-					if err := chromedp.Run(ctx, page.Enable()); err != nil && cfg.Verbose {
+					if _, err := chromedp.Call(ctx, page.Enable, page.EnableParams{}); err != nil && cfg.Verbose {
 						log.Printf("Warning: failed to enable page events: %v", err)
 					}
-					if err := chromedp.Run(ctx, network.Enable()); err != nil {
+					if _, err := chromedp.Call(ctx, network.Enable, network.EnableParams{}); err != nil {
 						log.Printf("Warning: failed to enable network monitoring: %v", err)
 						return
 					}
-					chromedp.ListenTarget(ctx, enhancedRec.HandleNetworkEvent(ctx))
+					_ = chromedp.Listen(ctx, enhancedRec.HandleNetworkEvent(ctx))
 
 					// Enable Fetch domain interception for response body capture.
-					if err := chromedp.Run(ctx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{
-						{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
-					})); err != nil {
+					if _, err := chromedp.Call(ctx, fetch.Enable, fetch.EnableParams{
+						Patterns: []*fetch.RequestPattern{
+							{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
+						},
+					}); err != nil {
 						if cfg.Verbose {
 							log.Printf("Warning: failed to enable Fetch domain: %v", err)
 						}
 					} else {
-						chromedp.ListenTarget(ctx, enhancedRec.HandleFetchEvent(ctx))
+						_ = chromedp.Listen(ctx, enhancedRec.HandleFetchEvent(ctx))
 					}
 
 					// Inject JS capture scripts for gRPC-Web streaming and WebRTC.
@@ -4555,10 +4563,9 @@ func handleEnhancedMode(command string, interactive bool, cfg fullCaptureConfig)
 						captureScripts["webrtc-capture"] = harrecorder.WebRTCCaptureScript
 					}
 					for name, script := range captureScripts {
-						if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-							_, err := page.AddScriptToEvaluateOnNewDocument(script).Do(ctx)
-							return err
-						})); err != nil {
+						if _, err := chromedp.Call(ctx, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{
+							Source: script,
+						}); err != nil {
 							if cfg.Verbose {
 								log.Printf("Warning: failed to inject %s script: %v", name, err)
 							}
@@ -4566,7 +4573,7 @@ func handleEnhancedMode(command string, interactive bool, cfg fullCaptureConfig)
 					}
 
 					// Route structured capture console messages to recorder.
-					chromedp.ListenTarget(ctx, func(ev interface{}) {
+					_ = chromedp.Listen(ctx, func(ev interface{}) {
 						if ce, ok := ev.(*runtime.EventConsoleAPICalled); ok {
 							enhancedRec.HandleConsoleCapture(ce)
 						}
@@ -4985,7 +4992,7 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 		if verbose {
 			log.Printf("Connecting to running browser at %s", remoteURL)
 		}
-		allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, remoteURL)
+		allocCtx, allocCancel := remote.NewAllocator(ctx, remoteURL)
 
 		if cfg.TabID != "" {
 			allocCancel()
@@ -4993,11 +5000,11 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 			if verbose {
 				log.Printf("Connecting directly to target at %s", remoteURL)
 			}
-			allocCtx, allocCancel = chromedp.NewRemoteAllocator(ctx, remoteURL)
+			allocCtx, allocCancel = remote.NewAllocator(ctx, remoteURL)
 			browserCtx, browserCancel := chromedp.NewContext(allocCtx,
 				chromedp.WithErrorf(filteredErrorf),
 			)
-			if err := chromedp.Run(browserCtx, chromedp.Evaluate("1", nil)); err != nil {
+			if err := chromedp.Do(browserCtx, chromedp.Evaluate[chromedp.Void]("1")); err != nil {
 				browserCancel()
 				allocCancel()
 				return nil, nil, false, fmt.Errorf("attach to target %s at %s:%d: %w", cfg.TabID, remoteHost, remotePort, err)
@@ -5020,7 +5027,7 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 		// as cancelling such a derived context kills the browser target.
 		// Use a minimal Evaluate instead of Navigate("about:blank") because
 		// Electron apps may not support navigating away from their app:// URL.
-		if err := chromedp.Run(browserCtx, chromedp.Evaluate("1", nil)); err != nil {
+		if err := chromedp.Do(browserCtx, chromedp.Evaluate[chromedp.Void]("1")); err != nil {
 			browserCancel()
 			allocCancel()
 			if verbose {
@@ -5046,12 +5053,13 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 					log.Printf("Attaching to existing target: %s (%s)", targetTab.Title, targetTab.ID)
 				}
 
-				allocCtx2, allocCancel2 := chromedp.NewRemoteAllocator(ctx, fmt.Sprintf("ws://%s:%d", remoteHost, remotePort))
+				allocCtx2, allocCancel2 := remote.NewAllocator(ctx, fmt.Sprintf("ws://%s:%d", remoteHost, remotePort))
 				browserCtx2, browserCancel2 := chromedp.NewContext(allocCtx2,
 					chromedp.WithErrorf(filteredErrorf),
-					chromedp.WithExistingTarget(target.ID(targetTab.ID)),
+					chromedp.WithTargetID(target.ID(targetTab.ID)),
+					chromedp.WithDetachOnCancel(),
 				)
-				if err := chromedp.Run(browserCtx2, chromedp.Evaluate("1", nil)); err != nil {
+				if err := chromedp.Do(browserCtx2, chromedp.Evaluate[chromedp.Void]("1")); err != nil {
 					browserCancel2()
 					allocCancel2()
 					if verbose {
@@ -5140,6 +5148,7 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 	opts := []chromedp.ExecAllocatorOption{
 		chromedp.NoFirstRun,
 		chromedp.NoDefaultBrowserCheck,
+		remote.WebSocket,
 		chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", debugPort)),
 		browser.EnableOptimizationGuideOnDeviceModel(),
 		// Keep a few stability flags that don't affect detection.
@@ -5193,7 +5202,7 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 	// Use browserCtx directly — do NOT wrap in context.WithTimeout,
 	// as cancelling a derived chromedp context kills the browser target.
 	if err := runStartupAction(browserCtx, func() error {
-		return chromedp.Run(browserCtx, chromedp.Evaluate("1", nil))
+		return chromedp.Do(browserCtx, chromedp.Evaluate[chromedp.Void]("1"))
 	}); err != nil {
 		browserCancel()
 		allocCancel()
@@ -5221,9 +5230,9 @@ func setupChromeForEnhanced(ctx context.Context, cfg fullCaptureConfig) (context
 // newRemoteBrowserContext connects to a remote browser and initializes its CDP
 // context before returning it.
 func newRemoteBrowserContext(ctx context.Context, wsURL string, opts ...chromedp.ContextOption) (context.Context, context.CancelFunc, error) {
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, wsURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, wsURL)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx, opts...)
-	if err := chromedp.Run(browserCtx); err != nil {
+	if err := chromedp.Do(browserCtx); err != nil {
 		browserCancel()
 		allocCancel()
 		return nil, nil, fmt.Errorf("initialize remote browser: %w", err)
@@ -5287,7 +5296,7 @@ func launchKeepOpenChrome(ctx context.Context, chromePath string, debugPort int,
 	}
 
 	remoteURL := fmt.Sprintf("ws://127.0.0.1:%d", debugPort)
-	allocCtx, allocCancel := chromedp.NewRemoteAllocator(ctx, remoteURL)
+	allocCtx, allocCancel := remote.NewAllocator(ctx, remoteURL)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx,
 		chromedp.WithErrorf(filteredErrorf),
 	)
@@ -5295,7 +5304,7 @@ func launchKeepOpenChrome(ctx context.Context, chromePath string, debugPort int,
 		browserCancel()
 		allocCancel()
 	}
-	if err := chromedp.Run(browserCtx); err != nil {
+	if err := chromedp.Do(browserCtx); err != nil {
 		cancel()
 		return nil, nil, false, fmt.Errorf("connect keep-open browser: %w", err)
 	}
@@ -5421,9 +5430,9 @@ func monitorURLChanges(ctx context.Context, pattern string, verbose bool) error 
 		}
 	}
 
-	var lastURL string
 	// Get initial URL
-	if err := chromedp.Run(ctx, chromedp.Location(&lastURL)); err != nil {
+	lastURL, err := chromedp.Run(ctx, chromedp.Location())
+	if err != nil {
 		return fmt.Errorf("get initial URL: %w", err)
 	}
 
@@ -5443,8 +5452,8 @@ func monitorURLChanges(ctx context.Context, pattern string, verbose bool) error 
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			var currentURL string
-			if err := chromedp.Run(ctx, chromedp.Location(&currentURL)); err != nil {
+			currentURL, err := chromedp.Run(ctx, chromedp.Location())
+			if err != nil {
 				if verbose {
 					log.Printf("Failed to get current URL: %v", err)
 				}

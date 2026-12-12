@@ -2,7 +2,6 @@ package cdpscripttest
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -174,7 +173,7 @@ func TestFramesRecorderStreamsFrames(t *testing.T) {
 	if err := jpeg.Encode(&data, solidImage(color.Black), nil); err != nil {
 		t.Fatal(err)
 	}
-	event := &page.EventScreencastFrame{Data: base64.StdEncoding.EncodeToString(data.Bytes()), Metadata: &page.ScreencastFrameMetadata{DeviceWidth: 2, DeviceHeight: 2}}
+	event := &page.EventScreencastFrame{Data: data.Bytes(), Metadata: &page.ScreencastFrameMetadata{DeviceWidth: 2, DeviceHeight: 2}}
 	r.addFrame(event)
 	r.addFrame(event)
 	r.addFrame(event)
@@ -195,7 +194,7 @@ func TestFramesRecorderEveryNthFrame(t *testing.T) {
 	if err := jpeg.Encode(&data, solidImage(color.Black), nil); err != nil {
 		t.Fatal(err)
 	}
-	event := &page.EventScreencastFrame{Data: base64.StdEncoding.EncodeToString(data.Bytes()), Metadata: &page.ScreencastFrameMetadata{DeviceWidth: 2, DeviceHeight: 2}}
+	event := &page.EventScreencastFrame{Data: data.Bytes(), Metadata: &page.ScreencastFrameMetadata{DeviceWidth: 2, DeviceHeight: 2}}
 	for range 5 {
 		r.addFrame(event)
 	}

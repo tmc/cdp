@@ -9,7 +9,7 @@ import (
 	"time"
 
 	cdpbrowser "github.com/chromedp/cdproto/browser"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -32,11 +32,11 @@ func (e *Engine) cmdDownloadDir() script.Cmd {
 		if e.verbose {
 			fmt.Fprintf(e.stderr, "[download-dir] %s\n", abs)
 		}
-		if err := chromedp.Run(e.browser.Context(),
-			cdpbrowser.SetDownloadBehavior(cdpbrowser.SetDownloadBehaviorBehaviorAllow).
-				WithDownloadPath(abs).
-				WithEventsEnabled(true),
-		); err != nil {
+		if _, err := chromedp.Call(e.browser.Context(), cdpbrowser.SetDownloadBehavior, cdpbrowser.SetDownloadBehaviorParams{
+			Behavior:      cdpbrowser.SetDownloadBehaviorBehaviorAllow,
+			DownloadPath:  abs,
+			EventsEnabled: new(true),
+		}); err != nil {
 			return fmt.Errorf("set download dir: %w", err)
 		}
 		e.downloadMu.Lock()

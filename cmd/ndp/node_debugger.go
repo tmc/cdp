@@ -15,10 +15,11 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
 	"github.com/gorilla/websocket"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 // NodeProcess represents a Node.js process with debugging enabled
@@ -151,36 +152,35 @@ func (nd *NodeDebugger) enableDebugger(ctx context.Context) error {
 	// connection with direct CDP calls instead.
 
 	// Try to evaluate a simple expression to test the connection
-	err := chromedp.Run(nd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Enable runtime first
-			if err := runtime.Enable().Do(ctx); err != nil {
-				return err
-			}
+	err := func() error {
+		// Enable runtime first
+		if _, err := chromedp.Call(nd.session.ChromeCtx, runtime.Enable, cdp.Empty{}); err != nil {
+			return err
+		}
 
-			// Test with a simple evaluation
-			res, exception, err := runtime.Evaluate("1+1").Do(ctx)
-			if err != nil {
-				return err
-			}
+		// Test with a simple evaluation
+		evalRes, err := chromedp.Call(nd.session.ChromeCtx, runtime.Evaluate, runtime.EvaluateParams{
+			Expression: "1+1",
+		})
+		if err != nil {
+			return err
+		}
 
-			if nd.verbose {
-				log.Printf("Runtime enabled successfully, test result: %v, exception: %v", res.Value, exception)
-			}
+		if nd.verbose {
+			log.Printf("Runtime enabled successfully, test result: %v, exception: %v", evalRes.Result.Value, evalRes.ExceptionDetails)
+		}
 
-			// Enable debugger
-			_, err = debugger.Enable().Do(ctx)
-			if err != nil {
-				return err
-			}
+		// Enable debugger
+		if _, err := chromedp.Call(nd.session.ChromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
+			return err
+		}
 
-			if nd.verbose {
-				log.Println("Debugger enabled successfully")
-			}
+		if nd.verbose {
+			log.Println("Debugger enabled successfully")
+		}
 
-			return nil
-		}),
-	)
+		return nil
+	}()
 
 	if err != nil {
 		// The chromedp context is optional; the basic connection is enough.
@@ -195,7 +195,7 @@ func (nd *NodeDebugger) enableDebugger(ctx context.Context) error {
 
 // startConsoleMonitoring starts monitoring console output
 func (nd *NodeDebugger) startConsoleMonitoring() {
-	chromedp.ListenTarget(nd.session.ChromeCtx, func(ev interface{}) {
+	if err := chromedp.Listen(nd.session.ChromeCtx, func(ev any) {
 		switch ev := ev.(type) {
 		case *runtime.EventConsoleAPICalled:
 			nd.handleConsoleMessage(ev)
@@ -204,14 +204,16 @@ func (nd *NodeDebugger) startConsoleMonitoring() {
 			nd.handleException(ev)
 
 		case *debugger.EventPaused:
-			nd.handlePaused(ev)
+			go nd.handlePaused(ev)
 
 		case *debugger.EventScriptParsed:
 			if nd.verbose {
 				log.Printf("Script parsed: %s", ev.URL)
 			}
 		}
-	})
+	}); err != nil && nd.verbose {
+		log.Printf("Failed to listen for Node.js console events: %v", err)
+	}
 }
 
 // handleConsoleMessage handles console output
@@ -228,11 +230,11 @@ func (nd *NodeDebugger) handleConsoleMessage(ev *runtime.EventConsoleAPICalled) 
 
 	prefix := ""
 	switch ev.Type {
-	case runtime.APITypeError:
+	case runtime.ConsoleAPICalledTypeError:
 		prefix = "[ERROR]"
-	case runtime.APITypeWarning:
+	case runtime.ConsoleAPICalledTypeWarning:
 		prefix = "[WARN]"
-	case runtime.APITypeDebug:
+	case runtime.ConsoleAPICalledTypeDebug:
 		prefix = "[DEBUG]"
 	default:
 		prefix = "[LOG]"
@@ -266,7 +268,7 @@ func (nd *NodeDebugger) handlePaused(ev *debugger.EventPaused) {
 
 	if len(ev.CallFrames) > 0 {
 		frame := ev.CallFrames[0]
-		fmt.Printf("Location: %s:%d:%d\n", frame.Location.ScriptID, frame.Location.LineNumber, frame.Location.ColumnNumber)
+		fmt.Printf("Location: %s:%d:%d\n", frame.Location.ScriptID, frame.Location.LineNumber, derefInt64(frame.Location.ColumnNumber))
 
 		// Show current line
 		if frame.FunctionName != "" {
@@ -368,46 +370,28 @@ func (nd *NodeDebugger) debuggerREPL() {
 
 // Debug control methods
 func (nd *NodeDebugger) resume() error {
-	return chromedp.Run(nd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.Resume().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(nd.session.ChromeCtx, debugger.Resume, debugger.ResumeParams{})
+	return err
 }
 
 func (nd *NodeDebugger) stepOver() error {
-	return chromedp.Run(nd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepOver().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(nd.session.ChromeCtx, debugger.StepOver, debugger.StepOverParams{})
+	return err
 }
 
 func (nd *NodeDebugger) stepInto() error {
-	return chromedp.Run(nd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepInto().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(nd.session.ChromeCtx, debugger.StepInto, debugger.StepIntoParams{})
+	return err
 }
 
 func (nd *NodeDebugger) stepOut() error {
-	return chromedp.Run(nd.session.ChromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepOut().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(nd.session.ChromeCtx, debugger.StepOut, cdp.Empty{})
+	return err
 }
 
 // evaluateExpression evaluates an expression in the current context
 func (nd *NodeDebugger) evaluateExpression(expr string) (interface{}, error) {
-	var result interface{}
-
-	err := chromedp.Run(nd.session.ChromeCtx,
-		chromedp.Evaluate(expr, &result),
-	)
-
-	return result, err
+	return chromedp.Run(nd.session.ChromeCtx, chromedp.Evaluate[any](expr))
 }
 
 // printLocals prints local variables

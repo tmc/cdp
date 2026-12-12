@@ -7,10 +7,11 @@ import (
 	"log"
 	"os"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/css"
 	"github.com/chromedp/cdproto/dom"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 var cssSelector string
@@ -47,40 +48,39 @@ func runCSS(ctx context.Context, tabID string) error {
 	}
 
 	// Enable DOM and CSS domains
-	if err := chromedp.Run(debugger.chromeCtx, dom.Enable(), css.Enable()); err != nil {
+	if _, err := chromedp.Call(debugger.chromeCtx, dom.Enable, dom.EnableParams{}); err != nil {
+		return fmt.Errorf("failed to enable domains: %w", err)
+	}
+	if _, err := chromedp.Call(debugger.chromeCtx, css.Enable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("failed to enable domains: %w", err)
 	}
 
-	var computedStyles []*css.ComputedStyleProperty
-
-	err := chromedp.Run(debugger.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		// Get document root
-		rootNode, err := dom.GetDocument().Do(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to get document: %w", err)
-		}
-
-		// Query selector
-		nodeID, err := dom.QuerySelector(rootNode.NodeID, cssSelector).Do(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to query selector '%s': %w", cssSelector, err)
-		}
-		if nodeID == 0 {
-			return fmt.Errorf("node not found for selector '%s'", cssSelector)
-		}
-
-		// Get computed style
-		computedStyles, _, err = css.GetComputedStyleForNode(nodeID).Do(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to get computed styles: %w", err)
-		}
-
-		return nil
-	}))
-
+	// Get document root
+	docRes, err := chromedp.Call(debugger.chromeCtx, dom.GetDocument, dom.GetDocumentParams{})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get document: %w", err)
 	}
+
+	// Query selector
+	qsRes, err := chromedp.Call(debugger.chromeCtx, dom.QuerySelector, dom.QuerySelectorParams{
+		NodeID:   docRes.Root.NodeID,
+		Selector: cssSelector,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to query selector '%s': %w", cssSelector, err)
+	}
+	if qsRes.NodeID == 0 {
+		return fmt.Errorf("node not found for selector '%s'", cssSelector)
+	}
+
+	// Get computed style
+	csRes, err := chromedp.Call(debugger.chromeCtx, css.GetComputedStyleForNode, css.GetComputedStyleForNodeParams{
+		NodeID: qsRes.NodeID,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to get computed styles: %w", err)
+	}
+	computedStyles := csRes.ComputedStyle
 
 	// Output
 	enc := json.NewEncoder(os.Stdout)

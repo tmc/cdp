@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -12,7 +11,7 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // interceptRule defines what to do when a request matches.
@@ -154,11 +153,11 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 		// No matching rule — continue unmodified.
 		// Use ContinueResponse for response-stage, ContinueRequest for request-stage.
 		if stage == "response" {
-			if err := fetch.ContinueResponse(ev.RequestID).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: ev.RequestID}); err != nil {
 				log.Printf("intercept: continue response: %v", err)
 			}
 		} else {
-			if err := fetch.ContinueRequest(ev.RequestID).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: ev.RequestID}); err != nil {
 				log.Printf("intercept: continue request: %v", err)
 			}
 		}
@@ -167,7 +166,10 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 
 	switch rule.Action {
 	case "block":
-		if err := fetch.FailRequest(ev.RequestID, network.ErrorReasonBlockedByClient).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, fetch.FailRequest, fetch.FailRequestParams{
+			RequestID:   ev.RequestID,
+			ErrorReason: network.ErrorReasonBlockedByClient,
+		}); err != nil {
 			log.Printf("intercept: block request: %v", err)
 		}
 
@@ -186,19 +188,21 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 			headers = append(headers, &fetch.HeaderEntry{Name: k, Value: v})
 		}
 
-		body := base64.StdEncoding.EncodeToString([]byte(rule.Body))
-		if err := fetch.FulfillRequest(ev.RequestID, code).
-			WithResponseHeaders(headers).
-			WithBody(body).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{
+			RequestID:       ev.RequestID,
+			ResponseCode:    code,
+			ResponseHeaders: headers,
+			Body:            []byte(rule.Body),
+		}); err != nil {
 			log.Printf("intercept: fulfill request: %v", err)
 		}
 
 	case "modify":
 		if stage == "response" {
 			// Modify response headers/status.
-			cmd := fetch.ContinueResponse(ev.RequestID)
-			if rule.StatusCode > 0 {
-				cmd = cmd.WithResponseCode(rule.StatusCode)
+			params := fetch.ContinueResponseParams{
+				RequestID:    ev.RequestID,
+				ResponseCode: rule.StatusCode,
 			}
 			if len(rule.Headers) > 0 {
 				// Start with existing headers and override.
@@ -213,22 +217,24 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 				for k, v := range headerMap {
 					headers = append(headers, &fetch.HeaderEntry{Name: k, Value: v})
 				}
-				cmd = cmd.WithResponseHeaders(headers)
+				params.ResponseHeaders = headers
 			}
-			if err := cmd.Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueResponse, params); err != nil {
 				log.Printf("intercept: modify response: %v", err)
 			}
 		} else {
 			// Modify request headers/URL.
-			cmd := fetch.ContinueRequest(ev.RequestID)
+			params := fetch.ContinueRequestParams{
+				RequestID: ev.RequestID,
+			}
 			if len(rule.Headers) > 0 {
 				var headers []*fetch.HeaderEntry
 				for k, v := range rule.Headers {
 					headers = append(headers, &fetch.HeaderEntry{Name: k, Value: v})
 				}
-				cmd = cmd.WithHeaders(headers)
+				params.Headers = headers
 			}
-			if err := cmd.Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueRequest, params); err != nil {
 				log.Printf("intercept: modify request: %v", err)
 			}
 		}
@@ -237,22 +243,22 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 		// Get the original response body, append the sourcemap comment, and fulfill.
 		// Only works at the response stage (we need the body from the server).
 		if stage != "response" {
-			if err := fetch.ContinueRequest(ev.RequestID).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: ev.RequestID}); err != nil {
 				log.Printf("intercept: append-sourcemap: continue request: %v", err)
 			}
 			return
 		}
-		body, err := fetch.GetResponseBody(ev.RequestID).Do(ctx)
+		bodyRes, err := chromedp.Call(ctx, fetch.GetResponseBody, fetch.GetResponseBodyParams{RequestID: ev.RequestID})
 		if err != nil {
 			log.Printf("intercept: append-sourcemap: get body: %v", err)
 			// Can't get body — continue unmodified.
-			if err := fetch.ContinueResponse(ev.RequestID).Do(ctx); err != nil {
+			if _, err := chromedp.Call(ctx, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: ev.RequestID}); err != nil {
 				log.Printf("intercept: append-sourcemap: continue: %v", err)
 			}
 			return
 		}
 		// Append the sourceMappingURL comment.
-		modified := string(body) + rule.Body
+		modified := string(bodyRes.Body) + rule.Body
 		// Build response headers: start with original, add/override with rule headers.
 		headerMap := make(map[string]string)
 		for _, h := range ev.ResponseHeaders {
@@ -269,15 +275,17 @@ func (ic *interceptor) handleRequestPaused(ctx context.Context, ev *fetch.EventR
 		if code == 0 {
 			code = 200
 		}
-		encodedBody := base64.StdEncoding.EncodeToString([]byte(modified))
-		if err := fetch.FulfillRequest(ev.RequestID, int64(code)).
-			WithResponseHeaders(headers).
-			WithBody(encodedBody).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{
+			RequestID:       ev.RequestID,
+			ResponseCode:    int64(code),
+			ResponseHeaders: headers,
+			Body:            []byte(modified),
+		}); err != nil {
 			log.Printf("intercept: append-sourcemap: fulfill: %v", err)
 		}
 
 	default:
-		if err := fetch.ContinueRequest(ev.RequestID).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: ev.RequestID}); err != nil {
 			log.Printf("intercept: continue request: %v", err)
 		}
 	}
@@ -440,24 +448,20 @@ func ensureInterceptEnabled(s *mcpSession) error {
 	actx := s.activeCtx()
 
 	// Enable Fetch domain with broad patterns to catch both request and response stages.
-	if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return fetch.Enable().WithPatterns([]*fetch.RequestPattern{
+	if _, err := chromedp.Call(actx, fetch.Enable, fetch.EnableParams{
+		Patterns: []*fetch.RequestPattern{
 			{URLPattern: "*", RequestStage: fetch.RequestStageRequest},
 			{URLPattern: "*", RequestStage: fetch.RequestStageResponse},
-		}).Do(ctx)
-	})); err != nil {
+		},
+	}); err != nil {
 		return fmt.Errorf("enable fetch domain: %w", err)
 	}
 
 	// Listen for paused requests.
-	chromedp.ListenTarget(actx, func(ev interface{}) {
+	_ = chromedp.Listen(actx, func(ev interface{}) {
 		if e, ok := ev.(*fetch.EventRequestPaused); ok {
-			// Run the handler as a browser action so its Fetch commands
-			// have an executor; listeners must not block, so use a goroutine.
-			go chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-				s.intercepts.handleRequestPaused(ctx, e)
-				return nil
-			}))
+			// Listeners must not block, so handle paused requests in a goroutine.
+			go s.intercepts.handleRequestPaused(actx, e)
 		}
 	})
 

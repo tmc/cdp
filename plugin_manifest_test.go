@@ -7,10 +7,10 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/BurntSushi/toml"
 	"github.com/tmc/cdp/internal/docscan"
 )
 
@@ -58,10 +58,7 @@ func TestPluginManifests(t *testing.T) {
 	decodeJSON(t, ".claude-plugin/marketplace.json", &market)
 	var bundle mcpbManifest
 	decodeJSON(t, "plugins/mcpb/manifest.json", &bundle)
-	var codex codexConfig
-	if _, err := toml.DecodeFile("plugins/codex/config.toml", &codex); err != nil {
-		t.Fatal(err)
-	}
+	codex := decodeCodexTOML(t, "plugins/codex/config.toml")
 
 	const name = "cdp"
 	if plugin.Name != name {
@@ -152,4 +149,54 @@ func decodeJSON(t *testing.T, path string, v any) {
 	if err := json.Unmarshal(data, v); err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
+}
+
+// decodeCodexTOML parses the [mcp_servers.<name>] tables from plugins/codex/config.toml.
+func decodeCodexTOML(t *testing.T, path string) codexConfig {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := codexConfig{MCPServers: make(map[string]server)}
+	var curName string
+	for lineNum, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section := strings.TrimSpace(line[1 : len(line)-1])
+			if name, ok := strings.CutPrefix(section, "mcp_servers."); ok {
+				curName = strings.TrimSpace(name)
+			} else {
+				curName = ""
+			}
+			continue
+		}
+		if curName == "" {
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			t.Fatalf("%s:%d: expected key = value, got %q", path, lineNum+1, line)
+		}
+		key = strings.TrimSpace(key)
+		val = strings.TrimSpace(val)
+		srv := cfg.MCPServers[curName]
+		switch key {
+		case "command":
+			s, err := strconv.Unquote(val)
+			if err != nil {
+				t.Fatalf("%s:%d: command %q: %v", path, lineNum+1, val, err)
+			}
+			srv.Command = s
+		case "args":
+			if err := json.Unmarshal([]byte(val), &srv.Args); err != nil {
+				t.Fatalf("%s:%d: args %q: %v", path, lineNum+1, val, err)
+			}
+		}
+		cfg.MCPServers[curName] = srv
+	}
+	return cfg
 }

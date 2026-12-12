@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -25,8 +25,7 @@ func (e *Engine) cmdSelect() script.Cmd {
 			fmt.Fprintf(e.stderr, "[select] %s = %s\n", selector, choice)
 		}
 
-		var selected string
-		err := chromedp.Run(e.browser.Context(), chromedp.Evaluate(selectOptionScript(selector, choice), &selected))
+		selected, err := chromedp.Run(e.browser.Context(), chromedp.Evaluate[string](selectOptionScript(selector, choice)))
 		if err != nil {
 			return fmt.Errorf("select option: %w", err)
 		}
@@ -69,7 +68,7 @@ func (e *Engine) cmdUpload() script.Cmd {
 		if e.verbose {
 			fmt.Fprintf(e.stderr, "[upload] %s <- %s\n", selector, strings.Join(files, ", "))
 		}
-		if err := chromedp.Run(e.browser.Context(), chromedp.SetUploadFiles(selector, files, chromedp.ByQuery)); err != nil {
+		if err := chromedp.Do(e.browser.Context(), chromedp.SetUploadFiles(chromedp.CSS(selector), files)); err != nil {
 			return fmt.Errorf("upload files: %w", err)
 		}
 		return nil
@@ -125,7 +124,7 @@ func (e *Engine) cmdViewport() script.Cmd {
 		if e.verbose {
 			fmt.Fprintf(e.stderr, "[viewport] %dx%d\n", width, height)
 		}
-		if err := chromedp.Run(e.browser.Context(), chromedp.EmulateViewport(int64(width), int64(height))); err != nil {
+		if err := chromedp.Do(e.browser.Context(), chromedp.EmulateViewport(int64(width), int64(height))); err != nil {
 			return fmt.Errorf("set viewport: %w", err)
 		}
 		return nil

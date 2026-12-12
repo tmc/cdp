@@ -7,7 +7,7 @@ import (
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/input"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Scroll tool ---
@@ -32,12 +32,14 @@ func registerScrollTool(server *mcp.Server, s *mcpSession) {
 				return nil, nil, fmt.Errorf("scroll: %w", err)
 			}
 			if backendID != 0 {
-				if err := chromedp.Run(actx, dom.ScrollIntoViewIfNeeded().WithBackendNodeID(backendID)); err != nil {
+				if _, err := chromedp.Call(actx, dom.ScrollIntoViewIfNeeded, dom.ScrollIntoViewIfNeededParams{
+					BackendNodeID: backendID,
+				}); err != nil {
 					return nil, nil, fmt.Errorf("scroll: %w", err)
 				}
 			} else {
 				js := fmt.Sprintf(`document.querySelector(%q)?.scrollIntoView({behavior:'smooth',block:'center'})`, inp.Selector)
-				if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+				if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 					return nil, nil, fmt.Errorf("scroll: %w", err)
 				}
 			}
@@ -67,17 +69,20 @@ func registerScrollTool(server *mcp.Server, s *mcpSession) {
 		}
 
 		// Get viewport center for scroll position.
-		var result map[string]any
-		if err := chromedp.Run(actx, chromedp.Evaluate(`({x: window.innerWidth/2, y: window.innerHeight/2})`, &result)); err != nil {
+		result, err := chromedp.Run(actx, chromedp.Evaluate[map[string]any](`({x: window.innerWidth/2, y: window.innerHeight/2})`))
+		if err != nil {
 			return nil, nil, fmt.Errorf("scroll: get viewport: %w", err)
 		}
 		x, _ := result["x"].(float64)
 		y, _ := result["y"].(float64)
 
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return input.DispatchMouseEvent(input.MouseWheel, x, y).
-				WithDeltaX(deltaX).WithDeltaY(deltaY).Do(ctx)
-		})); err != nil {
+		if _, err := chromedp.Call(actx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+			Type:   chromedp.MouseWheel,
+			X:      x,
+			Y:      y,
+			DeltaX: deltaX,
+			DeltaY: deltaY,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("scroll: %w", err)
 		}
 

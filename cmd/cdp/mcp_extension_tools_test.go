@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/target"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -208,7 +208,7 @@ func TestDevToolsOnlyExtensionNoTarget(t *testing.T) {
 	t.Cleanup(stop)
 	ctx, stop = context.WithTimeout(ctx, 60*time.Second)
 	t.Cleanup(stop)
-	if err := chromedp.Run(ctx, chromedp.Navigate("data:text/html,<title>fixture</title>")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate("data:text/html,<title>fixture</title>")); err != nil {
 		t.Fatal(err)
 	}
 

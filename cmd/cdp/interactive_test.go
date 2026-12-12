@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -326,5 +327,56 @@ func TestScannerShellReaderContinuation(t *testing.T) {
 	}
 	if got != "next" {
 		t.Fatalf("second ReadCommand = %q, want next", got)
+	}
+}
+
+func TestTerminalShellReaderCtrlZ(t *testing.T) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+
+	// Type "ti", press Ctrl-Z (0x1a), then type "tle\r".
+	if _, err := pw.Write([]byte{'t', 'i', 0x1a, 't', 'l', 'e', '\r'}); err != nil {
+		t.Fatal(err)
+	}
+	pw.Close()
+
+	var events []string
+	var out strings.Builder
+	var history []string
+	r := &terminalShellReader{
+		in:      pr,
+		out:     &out,
+		history: &history,
+		enterRaw: func() error {
+			events = append(events, "enterRaw")
+			return nil
+		},
+		exitRaw: func() error {
+			events = append(events, "exitRaw")
+			return nil
+		},
+		suspend: func() error {
+			events = append(events, "suspend")
+			return nil
+		},
+	}
+
+	got, err := r.ReadCommand("cdp> ", nil)
+	if err != nil {
+		t.Fatalf("ReadCommand returned error: %v", err)
+	}
+	if got != "title" {
+		t.Fatalf("ReadCommand = %q, want %q", got, "title")
+	}
+
+	wantEvents := []string{"enterRaw", "exitRaw", "suspend", "enterRaw", "exitRaw"}
+	if strings.Join(events, ",") != strings.Join(wantEvents, ",") {
+		t.Fatalf("lifecycle events = %v, want %v", events, wantEvents)
+	}
+	if !strings.Contains(out.String(), "cdp> ti") {
+		t.Errorf("expected prompt and partial buffer redrawn after resume, got %q", out.String())
 	}
 }

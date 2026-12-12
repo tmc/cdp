@@ -7,9 +7,10 @@ import (
 
 	"errors"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	"github.com/chromedp/cdproto/domdebugger"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // DebuggerController handles all debugging operations
@@ -80,43 +81,30 @@ func (dc *DebuggerController) SetBreakpoint(ctx context.Context, location string
 	}
 
 	// Set breakpoint using CDP
-	var breakpointID debugger.BreakpointID
-	err := chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// First ensure debugger is enabled
-			if _, err := debugger.Enable().Do(ctx); err != nil {
-				return err
-			}
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
+		return nil, fmt.Errorf("failed to set breakpoint: %w", err)
+	}
 
-			// Set breakpoint by URL
-			if url != "" {
-				params := debugger.SetBreakpointByURL(int64(lineNumber)).
-					WithURL(url)
+	if url == "" {
+		return nil, fmt.Errorf("failed to set breakpoint: %w", errors.New("unable to set breakpoint"))
+	}
 
-				if columnNumber > 0 {
-					params = params.WithColumnNumber(int64(columnNumber))
-				}
+	params := debugger.SetBreakpointByURLParams{
+		LineNumber: int64(lineNumber),
+		URL:        url,
+	}
+	if columnNumber > 0 {
+		params.ColumnNumber = new(int64(columnNumber))
+	}
+	if condition != "" {
+		params.Condition = condition
+	}
 
-				if condition != "" {
-					params = params.WithCondition(condition)
-				}
-
-				result, _, err := params.Do(ctx)
-				if err != nil {
-					return err
-				}
-
-				breakpointID = result
-				return nil
-			}
-
-			return errors.New("unable to set breakpoint")
-		}),
-	)
-
+	bpRes, err := chromedp.Call(dc.debugger.chromeCtx, debugger.SetBreakpointByURL, params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set breakpoint: %w", err)
 	}
+	breakpointID := bpRes.BreakpointID
 
 	// Store breakpoint
 	bp := &Breakpoint{
@@ -144,11 +132,7 @@ func (dc *DebuggerController) SetXHRBreakpoint(ctx context.Context, urlPattern s
 		return errors.New("not connected to Chrome")
 	}
 
-	err := chromedp.Run(dc.debugger.chromeCtx,
-		domdebugger.SetXHRBreakpoint(urlPattern),
-	)
-
-	if err != nil {
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, domdebugger.SetXHRBreakpoint, domdebugger.SetXHRBreakpointParams{URL: urlPattern}); err != nil {
 		return fmt.Errorf("failed to set XHR breakpoint: %w", err)
 	}
 
@@ -168,11 +152,7 @@ func (dc *DebuggerController) SetEventListenerBreakpoint(ctx context.Context, ev
 		return errors.New("not connected to Chrome")
 	}
 
-	err := chromedp.Run(dc.debugger.chromeCtx,
-		domdebugger.SetEventListenerBreakpoint(eventName),
-	)
-
-	if err != nil {
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, domdebugger.SetEventListenerBreakpoint, domdebugger.SetEventListenerBreakpointParams{EventName: eventName}); err != nil {
 		return fmt.Errorf("failed to set event listener breakpoint: %w", err)
 	}
 
@@ -192,13 +172,9 @@ func (dc *DebuggerController) RemoveBreakpoint(ctx context.Context, breakpointID
 		return errors.New("not connected to Chrome")
 	}
 
-	err := chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.RemoveBreakpoint(debugger.BreakpointID(breakpointID)).Do(ctx)
-		}),
-	)
-
-	if err != nil {
+	if _, err := chromedp.Call(dc.debugger.chromeCtx, debugger.RemoveBreakpoint, debugger.RemoveBreakpointParams{
+		BreakpointID: debugger.BreakpointID(breakpointID),
+	}); err != nil {
 		return fmt.Errorf("failed to remove breakpoint: %w", err)
 	}
 
@@ -221,11 +197,8 @@ func (dc *DebuggerController) Pause(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.Pause().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, debugger.Pause, cdp.Empty{})
+	return err
 }
 
 // Resume resumes JavaScript execution
@@ -234,11 +207,8 @@ func (dc *DebuggerController) Resume(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.Resume().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, debugger.Resume, debugger.ResumeParams{})
+	return err
 }
 
 // StepOver steps over the current line
@@ -247,11 +217,8 @@ func (dc *DebuggerController) StepOver(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepOver().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, debugger.StepOver, debugger.StepOverParams{})
+	return err
 }
 
 // StepInto steps into the function call
@@ -260,11 +227,8 @@ func (dc *DebuggerController) StepInto(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepInto().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, debugger.StepInto, debugger.StepIntoParams{})
+	return err
 }
 
 // StepOut steps out of the current function
@@ -273,9 +237,6 @@ func (dc *DebuggerController) StepOut(ctx context.Context) error {
 		return errors.New("not connected to Chrome")
 	}
 
-	return chromedp.Run(dc.debugger.chromeCtx,
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			return debugger.StepOut().Do(ctx)
-		}),
-	)
+	_, err := chromedp.Call(dc.debugger.chromeCtx, debugger.StepOut, cdp.Empty{})
+	return err
 }

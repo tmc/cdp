@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/network"
 	"github.com/gorilla/websocket"
 	"github.com/tmc/cdp/internal/browserprofile"
 	"github.com/tmc/cdp/internal/testutil"
@@ -863,4 +864,10 @@ func createTestWebSocketServerForBenchmark(b *testing.B) *httptest.Server {
 			}
 		}
 	}))
+}
+
+func ExampleNewWebSocketFrame() {
+	frame := NewWebSocketFrame("received", &network.WebSocketFrame{Opcode: 1, PayloadData: []byte("hello")})
+	fmt.Println(frame.Direction, frame.Type, frame.Data)
+	// Output: received text hello
 }

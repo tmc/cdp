@@ -7,7 +7,7 @@ import (
 
 	"github.com/chromedp/cdproto/input"
 	"github.com/tmc/cdp/internal/cdpinput"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -38,9 +38,7 @@ func (e *Engine) cmdDrag() script.Cmd {
 		if e.verbose {
 			fmt.Fprintf(e.stderr, "[drag] %s -> %s (%d steps)\n", spec.source, spec.target, spec.steps)
 		}
-		return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return dispatchDrag(ctx, src, dst, spec.steps)
-		}))
+		return dispatchDrag(ctx, src, dst, spec.steps)
 	})
 }
 
@@ -67,11 +65,7 @@ func dragPoint(ctx context.Context, target string) (cdpinput.ViewportPoint, erro
 		return p, err
 	}
 
-	var point cdpinput.ViewportPoint
-	if err := chromedp.Run(ctx, chromedp.Evaluate(dragPointScript(target), &point)); err != nil {
-		return cdpinput.ViewportPoint{}, err
-	}
-	return point, nil
+	return chromedp.Run(ctx, chromedp.Evaluate[cdpinput.ViewportPoint](dragPointScript(target)))
 }
 
 func dragPointScript(selector string) string {
@@ -85,24 +79,42 @@ func dragPointScript(selector string) string {
 }
 
 func dispatchDrag(ctx context.Context, src, dst cdpinput.ViewportPoint, steps int) error {
-	if err := input.DispatchMouseEvent(input.MouseMoved, src.X, src.Y).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type: chromedp.MouseMoved,
+		X:    src.X,
+		Y:    src.Y,
+	}); err != nil {
 		return fmt.Errorf("mouse move source: %w", err)
 	}
-	if err := input.DispatchMouseEvent(input.MousePressed, src.X, src.Y).
-		WithButton(input.Left).WithClickCount(1).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MousePressed,
+		X:          src.X,
+		Y:          src.Y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	}); err != nil {
 		return fmt.Errorf("mouse down: %w", err)
 	}
 	for i := 1; i <= steps; i++ {
 		frac := float64(i) / float64(steps)
 		x := src.X + (dst.X-src.X)*frac
 		y := src.Y + (dst.Y-src.Y)*frac
-		if err := input.DispatchMouseEvent(input.MouseMoved, x, y).
-			WithButton(input.Left).Do(ctx); err != nil {
+		if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+			Type:   chromedp.MouseMoved,
+			X:      x,
+			Y:      y,
+			Button: input.MouseButtonLeft,
+		}); err != nil {
 			return fmt.Errorf("mouse move step %d: %w", i, err)
 		}
 	}
-	if err := input.DispatchMouseEvent(input.MouseReleased, dst.X, dst.Y).
-		WithButton(input.Left).WithClickCount(1).Do(ctx); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:       chromedp.MouseReleased,
+		X:          dst.X,
+		Y:          dst.Y,
+		Button:     input.MouseButtonLeft,
+		ClickCount: 1,
+	}); err != nil {
 		return fmt.Errorf("mouse up: %w", err)
 	}
 	return nil

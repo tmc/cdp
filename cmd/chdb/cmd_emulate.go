@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/device"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
-	"github.com/tmc/cdp/internal/chromedp/device"
 )
 
 var (
@@ -48,7 +49,7 @@ func runEmulation(ctx context.Context, tabID string) error {
 		return err
 	}
 
-	var actions []chromedp.Action
+	var actions []chromedp.Action[chromedp.Void]
 
 	if emulateDeviceName != "" {
 
@@ -63,11 +64,24 @@ func runEmulation(ctx context.Context, tabID string) error {
 	} else {
 		// Custom metrics
 		if emulateWidth > 0 && emulateHeight > 0 {
-			actions = append(actions, emulation.SetDeviceMetricsOverride(emulateWidth, emulateHeight, 1.0, false))
+			actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				_, err := cdp.Call(ctx, t, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+					Width:             emulateWidth,
+					Height:            emulateHeight,
+					DeviceScaleFactor: 1.0,
+					Mobile:            false,
+				})
+				return err
+			}))
 			log.Printf("Setting metrics: %dx%d", emulateWidth, emulateHeight)
 		}
 		if emulateUA != "" {
-			actions = append(actions, emulation.SetUserAgentOverride(emulateUA))
+			actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				_, err := cdp.Call(ctx, t, emulation.SetUserAgentOverride, emulation.SetUserAgentOverrideParams{
+					UserAgent: emulateUA,
+				})
+				return err
+			}))
 			log.Printf("Setting User-Agent: %s", emulateUA)
 		}
 	}
@@ -77,7 +91,7 @@ func runEmulation(ctx context.Context, tabID string) error {
 	}
 
 	// Apply emulation
-	if err := chromedp.Run(debugger.chromeCtx, actions...); err != nil {
+	if err := chromedp.Do(debugger.chromeCtx, actions...); err != nil {
 		return fmt.Errorf("failed to set emulation: %w", err)
 	}
 

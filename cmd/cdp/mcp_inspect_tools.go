@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // registerInspectTools registers inspection/reversing tools gated behind --enable-inspect.
@@ -108,8 +108,8 @@ func registerInspectIPCTools(server *mcp.Server, s *mcpSession) {
 		Name:        "inspect_ipc_start",
 		Description: `Start capturing Electron IPC messages. Monkey-patches known bridges (electronBridge, vscode, electron) and postMessage listener. Call inspect_ipc_log to read captured messages.`,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input InspectIPCStartInput) (*mcp.CallToolResult, any, error) {
-		var result any
-		if err := chromedp.Run(s.activeCtx(), chromedp.Evaluate(startIPCLogJS, &result)); err != nil {
+		result, err := chromedp.Run(s.activeCtx(), chromedp.Evaluate[any](startIPCLogJS))
+		if err != nil {
 			return nil, nil, fmt.Errorf("inspect_ipc_start: %w", err)
 		}
 		data, _ := json.Marshal(result)
@@ -124,8 +124,8 @@ func registerInspectIPCTools(server *mcp.Server, s *mcpSession) {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input InspectIPCLogInput) (*mcp.CallToolResult, any, error) {
 		js := fmt.Sprintf(getIPCLogJSTmpl, input.Channel, input.Clear)
-		var result any
-		if err := chromedp.Run(s.activeCtx(), chromedp.Evaluate(js, &result)); err != nil {
+		result, err := chromedp.Run(s.activeCtx(), chromedp.Evaluate[any](js))
+		if err != nil {
 			return nil, nil, fmt.Errorf("inspect_ipc_log: %w", err)
 		}
 
@@ -239,8 +239,8 @@ func registerInspectWalkTool(server *mcp.Server, s *mcpSession) {
 		js := fmt.Sprintf("(%s)(%q, %d, %d, %v)",
 			walkObjectJS, input.Expression, depth, maxKeys, input.SampleValues)
 
-		var result any
-		if err := chromedp.Run(s.activeCtx(), chromedp.Evaluate(js, &result)); err != nil {
+		result, err := chromedp.Run(s.activeCtx(), chromedp.Evaluate[any](js))
+		if err != nil {
 			return nil, nil, fmt.Errorf("inspect_walk: %w", err)
 		}
 
@@ -430,8 +430,8 @@ func registerInspectFingerprintTool(server *mcp.Server, s *mcpSession) {
 		Description: `Automated app fingerprinting. Detects: identity (title, URL, Electron/Chrome versions), frameworks (React, Vue, Svelte, Angular), bundler (webpack, Vite), non-standard globals, bridge APIs (electronBridge, vscode), feature flags, error monitoring, script inventory, CSP.`,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input InspectFingerprintInput) (*mcp.CallToolResult, any, error) {
-		var result any
-		if err := chromedp.Run(s.activeCtx(), chromedp.Evaluate(reverseAppJS, &result)); err != nil {
+		result, err := chromedp.Run(s.activeCtx(), chromedp.Evaluate[any](reverseAppJS))
+		if err != nil {
 			return nil, nil, fmt.Errorf("inspect_fingerprint: %w", err)
 		}
 		data, err := json.MarshalIndent(result, "", "  ")

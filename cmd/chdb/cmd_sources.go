@@ -13,8 +13,8 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/debugger"
 	cdppage "github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
 	"github.com/spf13/cobra"
-	"github.com/tmc/cdp/internal/chromedp"
 	"golang.org/x/tools/txtar"
 )
 
@@ -67,18 +67,15 @@ func dumpSources(ctx context.Context, tabID string) error {
 	}
 
 	// Phase 1: Page resource tree (HTML, CSS, images, fonts, etc.)
-	if err := chromedp.Run(dbg.chromeCtx, cdppage.Enable()); err != nil {
+	if _, err := chromedp.Call(dbg.chromeCtx, cdppage.Enable, cdppage.EnableParams{}); err != nil {
 		return fmt.Errorf("enabling page domain: %w", err)
 	}
 
-	var tree *cdppage.FrameResourceTree
-	if err := chromedp.Run(dbg.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		tree, err = cdppage.GetResourceTree().Do(ctx)
-		return err
-	})); err != nil {
+	treeRes, err := chromedp.Call(dbg.chromeCtx, cdppage.GetResourceTree, cdp.Empty{})
+	if err != nil {
 		return fmt.Errorf("getting resource tree: %w", err)
 	}
+	tree := treeRes.FrameTree
 
 	downloadContent := func(frameID cdp.FrameID, resourceURL string) {
 		path, err := urlToLocalPath(resourceURL)
@@ -89,12 +86,10 @@ func dumpSources(ctx context.Context, tabID string) error {
 			return
 		}
 
-		var content []byte
-		err = chromedp.Run(dbg.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			content, err = cdppage.GetResourceContent(frameID, resourceURL).Do(ctx)
-			return err
-		}))
+		res, err := chromedp.Call(dbg.chromeCtx, cdppage.GetResourceContent, cdppage.GetResourceContentParams{
+			FrameID: frameID,
+			URL:     resourceURL,
+		})
 		if err != nil {
 			if verbose {
 				log.Printf("Failed to get content for %s: %v", resourceURL, err)
@@ -102,7 +97,7 @@ func dumpSources(ctx context.Context, tabID string) error {
 			return
 		}
 
-		addFile(path, content)
+		addFile(path, res.Content)
 	}
 
 	var processFrame func(*cdppage.FrameResourceTree) error
@@ -146,7 +141,7 @@ func dumpSources(ctx context.Context, tabID string) error {
 	var scripts []scriptInfo
 
 	// Listen for scriptParsed events before enabling debugger
-	chromedp.ListenTarget(dbg.chromeCtx, func(ev any) {
+	if err := chromedp.Listen(dbg.chromeCtx, func(ev any) {
 		if sp, ok := ev.(*debugger.EventScriptParsed); ok {
 			url := sp.URL
 			if url == "" {
@@ -156,13 +151,12 @@ func dumpSources(ctx context.Context, tabID string) error {
 			scripts = append(scripts, scriptInfo{id: sp.ScriptID, url: url})
 			mu.Unlock()
 		}
-	})
+	}); err != nil {
+		return fmt.Errorf("listening for scriptParsed: %w", err)
+	}
 
 	// Enable debugger to receive scriptParsed for already-loaded scripts
-	if err := chromedp.Run(dbg.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		_, err := debugger.Enable().Do(ctx)
-		return err
-	})); err != nil {
+	if _, err := chromedp.Call(dbg.chromeCtx, debugger.Enable, debugger.EnableParams{}); err != nil {
 		// Debugger.enable may fail on some targets; proceed with what we have
 		if verbose {
 			log.Printf("Debugger.enable failed (continuing with resource tree only): %v", err)
@@ -199,12 +193,9 @@ func dumpSources(ctx context.Context, tabID string) error {
 				continue
 			}
 
-			var source string
-			err = chromedp.Run(dbg.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-				var err error
-				source, _, err = debugger.GetScriptSource(s.id).Do(ctx)
-				return err
-			}))
+			srcRes, err := chromedp.Call(dbg.chromeCtx, debugger.GetScriptSource, debugger.GetScriptSourceParams{
+				ScriptID: s.id,
+			})
 			if err != nil {
 				if verbose {
 					log.Printf("Failed to get script source for %s: %v", s.url, err)
@@ -212,14 +203,11 @@ func dumpSources(ctx context.Context, tabID string) error {
 				continue
 			}
 
-			addFile(path, []byte(source))
+			addFile(path, []byte(srcRes.ScriptSource))
 		}
 
 		// Disable debugger to avoid pausing the app
-		_ = chromedp.Run(dbg.chromeCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-			debugger.Disable().Do(ctx)
-			return nil
-		}))
+		_, _ = chromedp.Call(dbg.chromeCtx, debugger.Disable, cdp.Empty{})
 	}
 
 	if verbose {

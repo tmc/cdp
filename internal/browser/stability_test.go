@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -154,7 +154,7 @@ func TestStabilityDetector(t *testing.T) {
 	}
 
 	// Navigate to test page
-	if err := chromedp.Run(ctx, chromedp.Navigate(server.URL)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(server.URL)); err != nil {
 		t.Fatalf("Failed to navigate: %v", err)
 	}
 
@@ -301,13 +301,13 @@ func TestStabilityDetector(t *testing.T) {
 		t.Logf("Custom stability check took %v", duration)
 
 		// Verify the custom check was actually satisfied
-		var statusClass string
-		if err := chromedp.Run(ctx, chromedp.AttributeValue("#status", "class", &statusClass, nil)); err != nil {
+		statusClass, err := chromedp.Run(ctx, chromedp.AttributeValue("#status", "class"))
+		if err != nil {
 			t.Errorf("Failed to get status class: %v", err)
 		}
 
-		if statusClass != "loaded" {
-			t.Errorf("Expected status class 'loaded', got '%s'", statusClass)
+		if statusClass.Value != "loaded" {
+			t.Errorf("Expected status class 'loaded', got '%s'", statusClass.Value)
 		}
 	})
 

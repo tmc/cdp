@@ -152,7 +152,7 @@ func signInCmd() script.Cmd {
 				out, err := cdpscripttest.RunWithWaitTimeout(cs, "sign-in", ".app-shell", 0,
 					chromedp.Navigate(cs.BaseURL()+"/session/new"),
 					chromedp.Navigate(cs.BaseURL()+"/app"),
-					chromedp.WaitVisible(".app-shell", chromedp.ByQuery),
+					chromedp.WaitVisible(chromedp.CSS(".app-shell")),
 				)
 				return out, "", err
 			}, nil

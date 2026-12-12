@@ -7,7 +7,7 @@ import (
 
 	"github.com/chromedp/cdproto/dom"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- File upload tool ---
@@ -33,11 +33,14 @@ func registerFileTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		if backendID != 0 {
-			if err := chromedp.Run(actx, dom.SetFileInputFiles(input.Files).WithBackendNodeID(backendID)); err != nil {
+			if _, err := chromedp.Call(actx, dom.SetFileInputFiles, dom.SetFileInputFilesParams{
+				Files:         input.Files,
+				BackendNodeID: backendID,
+			}); err != nil {
 				return nil, nil, fmt.Errorf("upload_file: %w", err)
 			}
 		} else {
-			if err := chromedp.Run(actx, chromedp.SetUploadFiles(input.Selector, input.Files, chromedp.ByQuery)); err != nil {
+			if err := chromedp.Do(actx, chromedp.SetUploadFiles(chromedp.CSS(input.Selector), input.Files)); err != nil {
 				return nil, nil, fmt.Errorf("upload_file: %w", err)
 			}
 		}

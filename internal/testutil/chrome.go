@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -18,9 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"errors"
-
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/tmc/cdp/internal/discovery"
 )
 
@@ -84,6 +84,7 @@ func (h *ChromeTestHelper) StartChrome(ctx context.Context, headless bool) (cont
 		chromedp.NoDefaultBrowserCheck,
 		chromedp.DisableGPU,
 		chromedp.UserDataDir(tempDir),
+		remote.WebSocket,
 		chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", port)),
 		// Stability flags for CI
 		chromedp.Flag("disable-background-networking", true),
@@ -128,7 +129,7 @@ func (h *ChromeTestHelper) StartChrome(ctx context.Context, headless bool) (cont
 	testCtx, testCancel := context.WithTimeout(browserCtx, 30*time.Second)
 	defer testCancel()
 
-	if err := chromedp.Run(testCtx, chromedp.Navigate("about:blank")); err != nil {
+	if err := chromedp.Do(testCtx, chromedp.Navigate("about:blank")); err != nil {
 		browserCancel()
 		allocCancel()
 		return nil, nil, fmt.Errorf("starting Chrome: %w", err)

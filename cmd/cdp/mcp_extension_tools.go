@@ -10,11 +10,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/extensions"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // extensionInfo describes an installed extension found via CDP target enumeration.
@@ -114,14 +115,8 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 			return nil, nil, fmt.Errorf("list_extensions: %w", err)
 		}
 		// Try CDP Extensions.getExtensions first.
-		var exts []*extensions.ExtensionInfo
-		cdpErr := chromedp.Run(bctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			exts, err = extensions.GetExtensions().Do(ctx)
-			return err
-		}))
-		if cdpErr == nil {
-			data, err := json.Marshal(exts)
+		if extRes, cdpErr := chromedp.Call(bctx, extensions.GetExtensions, cdp.Empty{}); cdpErr == nil {
+			data, err := json.Marshal(extRes.Extensions)
 			if err != nil {
 				return nil, nil, fmt.Errorf("list_extensions: marshal: %w", err)
 			}
@@ -252,18 +247,9 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 			return nil, nil, fmt.Errorf("install_extension: %w", err)
 		}
 		// Try CDP Extensions.loadUnpacked first (requires pipe transport).
-		var extID string
-		cdpErr := chromedp.Run(bctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			id, err := extensions.LoadUnpacked(input.Path).Do(ctx)
-			if err != nil {
-				return err
-			}
-			extID = id
-			return nil
-		}))
-		if cdpErr == nil {
+		if loadRes, cdpErr := chromedp.Call(bctx, extensions.LoadUnpacked, extensions.LoadUnpackedParams{Path: input.Path}); cdpErr == nil {
 			return &mcp.CallToolResult{
-				Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("extension loaded: %s", extID)}},
+				Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("extension loaded: %s", loadRes.ID)}},
 			}, nil, nil
 		}
 
@@ -301,18 +287,9 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		// Try CDP Extensions.loadUnpacked first.
-		var extID string
-		cdpErr := chromedp.Run(bctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			id, err := extensions.LoadUnpacked(coveragePath).Do(ctx)
-			if err != nil {
-				return err
-			}
-			extID = id
-			return nil
-		}))
-		if cdpErr == nil {
+		if loadRes, cdpErr := chromedp.Call(bctx, extensions.LoadUnpacked, extensions.LoadUnpackedParams{Path: coveragePath}); cdpErr == nil {
 			return &mcp.CallToolResult{
-				Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("bundled coverage extension loaded: %s", extID)}},
+				Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("bundled coverage extension loaded: %s", loadRes.ID)}},
 			}, nil, nil
 		}
 
@@ -341,10 +318,7 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 			return nil, nil, fmt.Errorf("uninstall_extension: %w", err)
 		}
 		// Try CDP Extensions.uninstall first.
-		cdpErr := chromedp.Run(bctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return extensions.Uninstall(input.ID).Do(ctx)
-		}))
-		if cdpErr == nil {
+		if _, cdpErr := chromedp.Call(bctx, extensions.Uninstall, extensions.UninstallParams{ID: input.ID}); cdpErr == nil {
 			return &mcp.CallToolResult{
 				Content: []mcp.Content{&mcp.TextContent{Text: fmt.Sprintf("uninstalled extension %s", input.ID)}},
 			}, nil, nil
@@ -393,13 +367,13 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 			if err != nil {
 				return nil, nil, fmt.Errorf("extension_console: %w", err)
 			}
-			swCtx, swCancel := chromedp.NewContext(bctx, chromedp.WithExistingTarget(tid))
-			if err := chromedp.Run(swCtx); err != nil {
+			swCtx, swCancel := chromedp.NewContext(bctx, chromedp.WithTargetID(tid), chromedp.WithDetachOnCancel())
+			if err := chromedp.Do(swCtx); err != nil {
 				swCancel()
 				return nil, nil, fmt.Errorf("extension_console: attach: %w", err)
 			}
 			cc = &extensionConsoleCollector{ctx: swCtx, cancel: swCancel}
-			chromedp.ListenTarget(swCtx, func(ev any) {
+			_ = chromedp.Listen(swCtx, func(ev any) {
 				switch e := ev.(type) {
 				case *runtime.EventConsoleAPICalled:
 					var textParts []string
@@ -407,8 +381,8 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 						textParts = append(textParts, remoteObjectToString(arg))
 					}
 					ts := ""
-					if e.Timestamp != nil {
-						ts = time.Time(*e.Timestamp).Format(time.RFC3339Nano)
+					if e.Timestamp != 0 {
+						ts = time.Unix(0, int64(float64(e.Timestamp)*float64(time.Millisecond))).Format(time.RFC3339Nano)
 					}
 					cc.mu.Lock()
 					cc.messages = append(cc.messages, consoleEntry{
@@ -427,8 +401,8 @@ func registerExtensionTools(server *mcp.Server, s *mcpSession) {
 						text = d.Exception.Description
 					}
 					ts := ""
-					if e.Timestamp != nil {
-						ts = time.Time(*e.Timestamp).Format(time.RFC3339Nano)
+					if e.Timestamp != 0 {
+						ts = time.Unix(0, int64(float64(e.Timestamp)*float64(time.Millisecond))).Format(time.RFC3339Nano)
 					}
 					cc.mu.Lock()
 					cc.errors = append(cc.errors, errorEntry{
@@ -663,14 +637,8 @@ func noExtensionTargetError(extID string, installed, devtoolsOnly bool) error {
 // the directory it was loaded from. It tries the CDP Extensions domain,
 // then chrome.developerPrivate on chrome://extensions.
 func installedExtensionPath(browserCtx context.Context, extID string) (path string, installed bool) {
-	var exts []*extensions.ExtensionInfo
-	err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		var err error
-		exts, err = extensions.GetExtensions().Do(ctx)
-		return err
-	}))
-	if err == nil {
-		for _, e := range exts {
+	if extRes, err := chromedp.Call(browserCtx, extensions.GetExtensions, cdp.Empty{}); err == nil {
+		for _, e := range extRes.Extensions {
 			if e.ID == extID {
 				return e.Path, true
 			}
@@ -718,26 +686,24 @@ func manifestDevToolsOnly(data []byte) bool {
 // evalInExtensionSW evaluates JS in an extension's service worker context.
 // Returns the JSON-stringified result.
 func evalInExtensionSW(browserCtx context.Context, tid target.ID, expr string) (string, error) {
-	swCtx, swCancel := chromedp.NewContext(browserCtx, chromedp.WithExistingTarget(tid))
+	swCtx, swCancel := chromedp.NewContext(browserCtx, chromedp.WithTargetID(tid), chromedp.WithDetachOnCancel())
 	defer swCancel()
 
-	var result string
-	if err := chromedp.Run(swCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		// Wrap in async IIFE and use awaitPromise for chrome.* async APIs.
-		wrapped := fmt.Sprintf(`(async () => { const __r = await (async () => { %s })(); return typeof __r === 'undefined' ? 'undefined' : JSON.stringify(__r); })()`, expr)
-		res, exc, err := runtime.Evaluate(wrapped).WithAwaitPromise(true).Do(ctx)
-		if err != nil {
-			return err
-		}
-		if exc != nil {
-			return fmt.Errorf("JS exception: %s", exc.Text)
-		}
-		if res != nil && res.Value != nil {
-			json.Unmarshal(res.Value, &result)
-		}
-		return nil
-	})); err != nil {
+	// Wrap in async IIFE and use awaitPromise for chrome.* async APIs.
+	wrapped := fmt.Sprintf(`(async () => { const __r = await (async () => { %s })(); return typeof __r === 'undefined' ? 'undefined' : JSON.stringify(__r); })()`, expr)
+	evalRes, err := chromedp.Call(swCtx, runtime.Evaluate, runtime.EvaluateParams{
+		Expression:   wrapped,
+		AwaitPromise: new(true),
+	})
+	if err != nil {
 		return "", err
+	}
+	if evalRes.ExceptionDetails != nil {
+		return "", fmt.Errorf("JS exception: %s", evalRes.ExceptionDetails.Text)
+	}
+	var result string
+	if evalRes.Result != nil && evalRes.Result.Value != nil {
+		json.Unmarshal(evalRes.Result.Value, &result)
 	}
 	return result, nil
 }
@@ -748,36 +714,30 @@ func runOnExtensionsPage(browserCtx context.Context, expr string) (string, error
 	tabCtx, tabCancel := chromedp.NewContext(browserCtx)
 	defer tabCancel()
 
-	if err := chromedp.Run(tabCtx, chromedp.Navigate("chrome://extensions")); err != nil {
+	if err := chromedp.Do(tabCtx, chromedp.Navigate("chrome://extensions")); err != nil {
 		return "", fmt.Errorf("navigate to chrome://extensions: %w", err)
 	}
 	// Wait briefly for the page to initialize the developerPrivate API.
 	time.Sleep(500 * time.Millisecond)
 
-	var result string
-	if err := chromedp.Run(tabCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		res, exc, err := runtime.Evaluate(fmt.Sprintf(
-			`(async () => { const r = await %s; return JSON.stringify(r); })()`, expr,
-		)).WithAwaitPromise(true).Do(ctx)
-		if err != nil {
-			return err
-		}
-		if exc != nil {
-			return fmt.Errorf("JS exception: %s", exc.Text)
-		}
-		if res != nil && res.Value != nil {
-			json.Unmarshal(res.Value, &result)
-		}
-		return nil
-	})); err != nil {
+	evalRes, err := chromedp.Call(tabCtx, runtime.Evaluate, runtime.EvaluateParams{
+		Expression:   fmt.Sprintf(`(async () => { const r = await %s; return JSON.stringify(r); })()`, expr),
+		AwaitPromise: new(true),
+	})
+	if err != nil {
 		return "", err
+	}
+	if evalRes.ExceptionDetails != nil {
+		return "", fmt.Errorf("JS exception: %s", evalRes.ExceptionDetails.Text)
+	}
+	var result string
+	if evalRes.Result != nil && evalRes.Result.Value != nil {
+		json.Unmarshal(evalRes.Result.Value, &result)
 	}
 
 	// Close the temporary tab.
 	tid := chromedp.FromContext(tabCtx).Target.TargetID
-	_ = chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return target.CloseTarget(tid).Do(ctx)
-	}))
+	_, _ = chromedp.CallBrowser(browserCtx, target.CloseTarget, target.CloseTargetParams{TargetID: tid})
 
 	return result, nil
 }

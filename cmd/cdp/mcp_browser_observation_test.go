@@ -12,14 +12,14 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/input"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 func browserObservationFixture(t *testing.T, ctx context.Context) *mcpSession {
 	t.Helper()
-	err := chromedp.Run(ctx, chromedp.Evaluate(`window.clicks = 0;
+	err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`window.clicks = 0;
 document.body.innerHTML = '<button id="late">Click</button><input aria-label="Entry"><span id="count">0</span>';
-document.querySelector('button').onclick = () => document.querySelector('#count').textContent = String(++window.clicks);`, nil))
+document.querySelector('button').onclick = () => document.querySelector('#count').textContent = String(++window.clicks);`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +77,8 @@ func observationRef(t *testing.T, state browserObserveOutput, role, name string)
 
 func browserClickCount(t *testing.T, ctx context.Context) int {
 	t.Helper()
-	var n int
-	if err := chromedp.Run(ctx, chromedp.Evaluate("window.clicks", &n)); err != nil {
+	n, err := chromedp.Run(ctx, chromedp.Evaluate[int]("window.clicks"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -106,8 +106,8 @@ func TestBrowserObservationActions(t *testing.T) {
 	if typed.Execution != "completed" || typed.Observation != "captured" || typed.Postcondition != "not_requested" {
 		t.Fatalf("type result = %+v", typed)
 	}
-	var value string
-	if err := chromedp.Run(ctx, chromedp.Value("input", &value)); err != nil {
+	value, err := chromedp.Run(ctx, chromedp.Value("input"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if value != "hello" {
@@ -127,11 +127,11 @@ func TestBrowserObservationRejectsStale(t *testing.T) {
 			case "new snapshot":
 				callBrowserTool[browserObserveOutput](t, client, "browser_observe", map[string]any{})
 			case "same URL reload":
-				if err := chromedp.Run(ctx, chromedp.Reload()); err != nil {
+				if err := chromedp.Do(ctx, chromedp.Reload()); err != nil {
 					t.Fatal(err)
 				}
 			case "detached":
-				if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('button').outerHTML = '<button onclick="window.clicks++">Click</button><button onclick="window.clicks++">Click</button>'`, nil)); err != nil {
+				if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`document.querySelector('button').outerHTML = '<button onclick="window.clicks++">Click</button><button onclick="window.clicks++">Click</button>'`)); err != nil {
 					t.Fatal(err)
 				}
 			case "wrong target":
@@ -155,17 +155,17 @@ func TestBrowserObservationRejectsStale(t *testing.T) {
 // faultBrowserExecutor changes only the observation or acknowledgement path;
 // the underlying input is dispatched to the real local browser fixture.
 type faultBrowserExecutor struct {
-	base      cdp.Executor
+	cdp.Session
 	inputDone bool
 	loseAck   bool
 }
 
-func (e *faultBrowserExecutor) Execute(ctx context.Context, method string, params, result any) error {
+func (e *faultBrowserExecutor) Call(ctx context.Context, method string, params, result any) error {
 	if e.inputDone && !e.loseAck && method == "Page.getFrameTree" {
 		return errors.New("injected capture failure")
 	}
-	err := e.base.Execute(ctx, method, params, result)
-	if p, ok := params.(*input.DispatchMouseEventParams); ok && p.Type == input.MouseReleased && err == nil {
+	err := e.Session.Call(ctx, method, params, result)
+	if p, ok := params.(input.DispatchMouseEventParams); ok && p.Type == chromedp.MouseReleased && err == nil {
 		e.inputDone = true
 		if e.loseAck {
 			return errors.New("injected lost input acknowledgement")
@@ -191,8 +191,12 @@ func TestBrowserObservationCaptureFailure(t *testing.T) {
 			in := browserActInput{StateID: state.output.StateID, TargetID: state.output.TargetID, Action: "click", Ref: observationRef(t, state.output, "button", "Click"), Expect: &expectClause{Selector: "#count", Text: "1"}}
 			var out browserActOutput
 			if err := s.withBrowserObservation(t.Context(), 10*time.Second, func(ctx, actx context.Context) error {
-				fault := &faultBrowserExecutor{base: cdp.ExecutorFromContext(ctx), loseAck: loseAck}
-				out = s.actOnBrowserObservation(cdp.WithExecutor(ctx, fault), actx, in)
+				base, err := observationSession(ctx)
+				if err != nil {
+					return err
+				}
+				fault := &faultBrowserExecutor{Session: base, loseAck: loseAck}
+				out = s.actOnBrowserObservation(withObservationSession(ctx, fault), actx, in)
 				return nil
 			}); err != nil {
 				t.Fatal(err)
@@ -253,10 +257,10 @@ func TestBrowserObservationCoveredNode(t *testing.T) {
 	s := browserObservationFixture(t, ctx)
 	client := browserObservationClient(t, s)
 	state := callBrowserTool[browserObserveOutput](t, client, "browser_observe", map[string]any{})
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`const cover = document.createElement('div');
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`const cover = document.createElement('div');
 cover.style = 'position:fixed;inset:0;z-index:999999;background:white';
 cover.onclick = () => window.clicks += 100;
-document.body.append(cover);`, nil)); err != nil {
+document.body.append(cover);`)); err != nil {
 		t.Fatal(err)
 	}
 	out := callBrowserTool[browserActOutput](t, client, "browser_act", browserActInput{StateID: state.StateID, TargetID: state.TargetID, Action: "click", Ref: observationRef(t, state, "button", "Click")})
@@ -273,16 +277,16 @@ func TestBrowserObservationRedirectedFocus(t *testing.T) {
 	s := browserObservationFixture(t, ctx)
 	client := browserObservationClient(t, s)
 	state := callBrowserTool[browserObserveOutput](t, client, "browser_observe", map[string]any{})
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`const other = document.createElement('input'); other.id = 'other'; document.body.append(other);
-document.querySelector('input').onfocus = () => other.focus();`, nil)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`const other = document.createElement('input'); other.id = 'other'; document.body.append(other);
+document.querySelector('input').onfocus = () => other.focus();`)); err != nil {
 		t.Fatal(err)
 	}
 	out := callBrowserTool[browserActOutput](t, client, "browser_act", browserActInput{StateID: state.StateID, TargetID: state.TargetID, Action: "type", Ref: observationRef(t, state, "textbox", "Entry"), Text: "hello"})
 	if out.Execution == "completed" {
 		t.Errorf("redirected focus result = %+v", out)
 	}
-	var values []string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`Array.from(document.querySelectorAll('input'), n => n.value)`, &values)); err != nil {
+	values, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`Array.from(document.querySelectorAll('input'), n => n.value)`))
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, value := range values {
@@ -346,10 +350,10 @@ func TestBrowserObservationConcurrentActions(t *testing.T) {
 func TestBrowserObservationShadowAndDescendants(t *testing.T) {
 	ctx := actionDiffBrowser(t)
 	s := browserObservationFixture(t, ctx)
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('button').innerHTML = '<span>Click</span>';
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`document.querySelector('button').innerHTML = '<span>Click</span>';
 document.querySelector('input').remove();
 const host = document.createElement('div'); host.id = 'host'; document.body.append(host);
-host.attachShadow({mode:'open'}).innerHTML = '<input aria-label="Entry">';`, nil)); err != nil {
+host.attachShadow({mode:'open'}).innerHTML = '<input aria-label="Entry">';`)); err != nil {
 		t.Fatal(err)
 	}
 	client := browserObservationClient(t, s)
@@ -366,8 +370,8 @@ host.attachShadow({mode:'open'}).innerHTML = '<input aria-label="Entry">';`, nil
 	if out.Execution != "completed" {
 		t.Fatalf("shadow type result = %+v", out)
 	}
-	var value string
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('#host').shadowRoot.querySelector('input').value`, &value)); err != nil {
+	value, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector('#host').shadowRoot.querySelector('input').value`))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if value != "shadow" {

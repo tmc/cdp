@@ -2,19 +2,18 @@ package browser
 
 import (
 	"context"
-	"encoding/base64"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
-	"errors"
-
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
 	"github.com/tmc/cdp/internal/blocking"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 // Request represents an intercepted network request
@@ -51,11 +50,13 @@ type RouteHandler func(*Request) error
 
 // NetworkManager manages network interception and monitoring
 type NetworkManager struct {
-	page    *Page
-	routes  []Route
-	enabled bool
-	monitor bool
-	mu      sync.RWMutex
+	// lifecycle serializes domain commands without blocking event handlers.
+	lifecycle sync.Mutex
+	page      *Page
+	routes    []Route
+	enabled   bool
+	monitor   bool
+	mu        sync.RWMutex
 
 	// Request tracking, bounded by maxTrackedRequests. The order slices
 	// record insertion order for eviction.
@@ -109,57 +110,55 @@ func NewNetworkManagerWithBlocking(page *Page, blockingEngine *blocking.Blocking
 
 // Enable enables network interception
 func (nm *NetworkManager) Enable() error {
-	nm.mu.Lock()
-	defer nm.mu.Unlock()
+	nm.lifecycle.Lock()
+	defer nm.lifecycle.Unlock()
 
 	if nm.enabled {
 		return nil
 	}
 
-	actions := []chromedp.Action{fetch.Enable()}
-	if !nm.monitor {
-		actions = append([]chromedp.Action{network.Enable()}, actions...)
+	if err := nm.startMonitor(); err != nil {
+		return err
 	}
-	if err := chromedp.Run(nm.page.ctx, actions...); err != nil {
+	if _, err := chromedp.Call(nm.page.ctx, fetch.Enable, fetch.EnableParams{}); err != nil {
 		return fmt.Errorf("enabling network interception: %w", err)
 	}
-
-	if !nm.monitor {
-		chromedp.ListenTarget(nm.page.ctx, nm.handleNetworkEvent)
-		nm.monitor = true
-	}
-
 	nm.enabled = true
 	return nil
 }
 
 // Monitor enables passive network event tracking.
 func (nm *NetworkManager) Monitor() error {
-	nm.mu.Lock()
-	defer nm.mu.Unlock()
+	nm.lifecycle.Lock()
+	defer nm.lifecycle.Unlock()
+	return nm.startMonitor()
+}
 
+func (nm *NetworkManager) startMonitor() error {
 	if nm.monitor {
 		return nil
 	}
 
-	if err := chromedp.Run(nm.page.ctx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(nm.page.ctx, network.Enable, network.EnableParams{}); err != nil {
 		return fmt.Errorf("enabling network monitor: %w", err)
 	}
-	chromedp.ListenTarget(nm.page.ctx, nm.handleNetworkEvent)
+	if err := chromedp.Listen(nm.page.ctx, nm.handleNetworkEvent); err != nil {
+		return err
+	}
 	nm.monitor = true
 	return nil
 }
 
 // Disable disables network interception
 func (nm *NetworkManager) Disable() error {
-	nm.mu.Lock()
-	defer nm.mu.Unlock()
+	nm.lifecycle.Lock()
+	defer nm.lifecycle.Unlock()
 
 	if !nm.enabled {
 		return nil
 	}
 
-	if err := chromedp.Run(nm.page.ctx, fetch.Disable()); err != nil {
+	if _, err := chromedp.Call(nm.page.ctx, fetch.Disable, cdp.Empty{}); err != nil {
 		return fmt.Errorf("disabling network interception: %w", err)
 	}
 
@@ -246,12 +245,7 @@ func (nm *NetworkManager) handleRequestPaused(ev *fetch.EventRequestPaused) {
 		// Concatenate post data entries
 		var postData strings.Builder
 		for _, entry := range ev.Request.PostDataEntries {
-			data, err := base64.StdEncoding.DecodeString(entry.Bytes)
-			if err == nil {
-				postData.Write(data)
-				continue
-			}
-			postData.WriteString(entry.Bytes)
+			postData.Write(entry.Bytes)
 		}
 		req.PostData = postData.String()
 	}
@@ -321,22 +315,11 @@ func (r *Request) Continue(opts ...ContinueOption) error {
 		opt(options)
 	}
 
-	params := fetch.ContinueRequest(r.requestID)
-	if options.URL != "" {
-		params = params.WithURL(options.URL)
-	}
-	if options.Method != "" {
-		params = params.WithMethod(options.Method)
-	}
-	if options.PostData != "" {
-		params = params.WithPostData(options.PostData)
-	}
+	params := fetch.ContinueRequestParams{RequestID: r.requestID, URL: options.URL, Method: options.Method, PostData: []byte(options.PostData)}
 	if len(options.Headers) > 0 {
-		params = params.WithHeaders(fetchHeaders(options.Headers))
+		params.Headers = fetchHeaders(options.Headers)
 	}
-	if err := chromedp.Run(r.page.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return params.Do(ctx)
-	})); err != nil {
+	if _, err := chromedp.Call(r.page.ctx, fetch.ContinueRequest, params); err != nil {
 		return err
 	}
 	r.intercepted = false
@@ -362,9 +345,7 @@ func (r *Request) Abort(reason string) error {
 		errorReason = network.ErrorReasonAccessDenied
 	}
 
-	if err := chromedp.Run(r.page.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return fetch.FailRequest(r.requestID, errorReason).Do(ctx)
-	})); err != nil {
+	if _, err := chromedp.Call(r.page.ctx, fetch.FailRequest, fetch.FailRequestParams{RequestID: r.requestID, ErrorReason: errorReason}); err != nil {
 		return err
 	}
 	r.intercepted = false
@@ -400,12 +381,7 @@ func (r *Request) Fulfill(opts ...FulfillOption) error {
 	}
 
 	// Fulfill request
-	if err := chromedp.Run(r.page.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return fetch.FulfillRequest(r.requestID, int64(options.Status)).
-			WithResponseHeaders(responseHeaders).
-			WithBody(base64.StdEncoding.EncodeToString(options.Body)).
-			Do(ctx)
-	})); err != nil {
+	if _, err := chromedp.Call(r.page.ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{RequestID: r.requestID, ResponseCode: int64(options.Status), ResponseHeaders: responseHeaders, Body: options.Body}); err != nil {
 		return err
 	}
 	r.intercepted = false

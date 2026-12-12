@@ -9,14 +9,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 //go:generate env UPDATE_MCP_TOOL_SCHEMA=1 go test -run=^TestMCPToolSchema$ -count=1
@@ -84,11 +86,15 @@ func registerNavigationTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input NavigateInput) (*mcp.CallToolResult, NavigateOutput, error) {
 		actx, cancel := requestToolCtx(ctx, s.activeCtx(), 45*time.Second)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.Navigate(input.URL)); err != nil {
+		if err := chromedp.Do(actx, chromedp.Navigate(input.URL)); err != nil {
 			return nil, NavigateOutput{}, fmt.Errorf("navigate: %w", err)
 		}
 		var out NavigateOutput
-		if err := chromedp.Run(actx, chromedp.Title(&out.Title), chromedp.Location(&out.Location)); err != nil {
+		var err error
+		if out.Title, err = chromedp.Run(actx, chromedp.Title()); err != nil {
+			return nil, NavigateOutput{}, fmt.Errorf("navigate: %w", err)
+		}
+		if out.Location, err = chromedp.Run(actx, chromedp.Location()); err != nil {
 			return nil, NavigateOutput{}, fmt.Errorf("navigate: %w", err)
 		}
 		return nil, out, nil
@@ -100,11 +106,12 @@ func registerNavigationTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (*mcp.CallToolResult, NavigationOutput, error) {
 		actx, cancel := requestToolCtx(ctx, s.activeCtx(), 30*time.Second)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.NavigateBack()); err != nil {
+		if err := chromedp.Do(actx, chromedp.NavigateBack()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("navigate_back: %w", err)
 		}
 		var out NavigationOutput
-		if err := chromedp.Run(actx, chromedp.Title(&out.Title)); err != nil {
+		var err error
+		if out.Title, err = chromedp.Run(actx, chromedp.Title()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("navigate_back: %w", err)
 		}
 		return nil, out, nil
@@ -116,11 +123,12 @@ func registerNavigationTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (*mcp.CallToolResult, NavigationOutput, error) {
 		actx, cancel := requestToolCtx(ctx, s.activeCtx(), 30*time.Second)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.NavigateForward()); err != nil {
+		if err := chromedp.Do(actx, chromedp.NavigateForward()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("navigate_forward: %w", err)
 		}
 		var out NavigationOutput
-		if err := chromedp.Run(actx, chromedp.Title(&out.Title)); err != nil {
+		var err error
+		if out.Title, err = chromedp.Run(actx, chromedp.Title()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("navigate_forward: %w", err)
 		}
 		return nil, out, nil
@@ -132,11 +140,12 @@ func registerNavigationTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (*mcp.CallToolResult, NavigationOutput, error) {
 		actx, cancel := requestToolCtx(ctx, s.activeCtx(), 30*time.Second)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.Reload()); err != nil {
+		if err := chromedp.Do(actx, chromedp.Reload()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("reload: %w", err)
 		}
 		var out NavigationOutput
-		if err := chromedp.Run(actx, chromedp.Title(&out.Title)); err != nil {
+		var err error
+		if out.Title, err = chromedp.Run(actx, chromedp.Title()); err != nil {
 			return nil, NavigationOutput{}, fmt.Errorf("reload: %w", err)
 		}
 		return nil, out, nil
@@ -169,9 +178,11 @@ func registerObservationTools(server *mcp.Server, s *mcpSession) {
 		defer cancel()
 
 		var buf []byte
+		var err error
 		if input.Selector != "" && !input.FullPage {
 			// Element screenshot — capture as PNG then re-encode if needed.
-			if err := chromedp.Run(actx, chromedp.Screenshot(input.Selector, &buf, chromedp.ByQuery)); err != nil {
+			buf, err = chromedp.Run(actx, chromedp.Screenshot(chromedp.CSS(input.Selector)))
+			if err != nil {
 				return nil, nil, fmt.Errorf("screenshot: %w", err)
 			}
 		} else {
@@ -180,24 +191,25 @@ func registerObservationTools(server *mcp.Server, s *mcpSession) {
 			if input.Annotate {
 				capFmt = page.CaptureScreenshotFormatPng // annotate needs PNG input
 			}
-			if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-				cmd := page.CaptureScreenshot().WithFormat(capFmt).WithCaptureBeyondViewport(input.FullPage)
-				if !input.Annotate && input.Quality > 0 && capFmt != page.CaptureScreenshotFormatPng {
-					cmd = cmd.WithQuality(int64(input.Quality))
-				}
-				var err error
-				buf, err = cmd.Do(ctx)
-				return err
-			})); err != nil {
+			params := page.CaptureScreenshotParams{
+				Format:                capFmt,
+				CaptureBeyondViewport: new(input.FullPage),
+			}
+			if !input.Annotate && input.Quality > 0 && capFmt != page.CaptureScreenshotFormatPng {
+				params.Quality = new(int64(input.Quality))
+			}
+			res, err := chromedp.Call(actx, page.CaptureScreenshot, params)
+			if err != nil {
 				return nil, nil, fmt.Errorf("screenshot: %w", err)
 			}
+			buf = res.Data
 		}
 
 		// Annotate interactive elements if requested.
 		if input.Annotate {
 			var annotated []byte
 			var annotations []annotationEntry
-			err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+			err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 				var err error
 				annotated, annotations, err = annotateScreenshot(ctx, buf, s.refs)
 				return err
@@ -253,28 +265,24 @@ func registerObservationTools(server *mcp.Server, s *mcpSession) {
 			format = "text"
 		}
 		var text string
+		var err error
 		if input.Selector != "" {
 			switch format {
 			case "html", "markdown":
-				if err := chromedp.Run(actx, chromedp.OuterHTML(input.Selector, &text, chromedp.ByQuery)); err != nil {
-					return nil, nil, fmt.Errorf("get_page_content: %w", err)
-				}
+				text, err = chromedp.Run(actx, chromedp.OuterHTML(chromedp.CSS(input.Selector)))
 			default:
-				if err := chromedp.Run(actx, chromedp.Text(input.Selector, &text, chromedp.ByQuery)); err != nil {
-					return nil, nil, fmt.Errorf("get_page_content: %w", err)
-				}
+				text, err = chromedp.Run(actx, chromedp.Text(chromedp.CSS(input.Selector)))
 			}
 		} else {
 			switch format {
 			case "text":
-				if err := chromedp.Run(actx, chromedp.Text("body", &text, chromedp.ByQuery)); err != nil {
-					return nil, nil, fmt.Errorf("get_page_content: %w", err)
-				}
+				text, err = chromedp.Run(actx, chromedp.Text(chromedp.CSS("body")))
 			default:
-				if err := chromedp.Run(actx, chromedp.OuterHTML("html", &text, chromedp.ByQuery)); err != nil {
-					return nil, nil, fmt.Errorf("get_page_content: %w", err)
-				}
+				text, err = chromedp.Run(actx, chromedp.OuterHTML(chromedp.CSS("html")))
 			}
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("get_page_content: %w", err)
 		}
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{
@@ -290,7 +298,7 @@ func registerObservationTools(server *mcp.Server, s *mcpSession) {
 		actx, cancel := requestToolCtx(ctx, s.activeCtx(), 15*time.Second)
 		defer cancel()
 		var result string
-		err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, _ *chromedp.Target) error {
 			var err error
 			result, err = buildAXSnapshot(ctx, s.refs)
 			return err
@@ -370,10 +378,10 @@ func validateTarget(browserCtx context.Context, tid string) error {
 
 // runWithTimeout runs chromedp actions with a deadline that cancels the
 // underlying operation.
-func runWithTimeout(ctx context.Context, timeout time.Duration, actions ...chromedp.Action) error {
+func runWithTimeout(ctx context.Context, timeout time.Duration, actions ...chromedp.Action[chromedp.Void]) error {
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	if err := chromedp.Run(tctx, actions...); err != nil {
+	if err := chromedp.Do(tctx, actions...); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return fmt.Errorf("timed out after %s", timeout)
 		}
@@ -389,7 +397,7 @@ func registerInteractionTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input ClickInput) (*mcp.CallToolResult, any, error) {
 		actx, cancel := interactionCtx(ctx, s.activeCtx(), input.Timeout)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			if p, ok, err := parseCoordSelector(input.Selector); ok || err != nil {
 				if err != nil {
 					return err
@@ -403,7 +411,8 @@ func registerInteractionTools(server *mcp.Server, s *mcpSession) {
 			if backendID != 0 {
 				return clickByBackendNodeID(ctx, backendID)
 			}
-			return chromedp.Click(input.Selector, chromedp.ByQuery).Do(ctx)
+			_, err = chromedp.Click(chromedp.CSS(input.Selector))(ctx, t)
+			return err
 		})); err != nil {
 			return nil, nil, fmt.Errorf("click: %w", err)
 		}
@@ -424,7 +433,7 @@ func registerInteractionTools(server *mcp.Server, s *mcpSession) {
 		}
 		actx, cancel := interactionCtx(ctx, s.activeCtx(), input.Timeout)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			backendID, err := resolveRefWithRecovery(ctx, s.refs, input.Selector)
 			if err != nil {
 				return err
@@ -432,7 +441,8 @@ func registerInteractionTools(server *mcp.Server, s *mcpSession) {
 			if backendID != 0 {
 				return typeByBackendNodeID(ctx, backendID, text)
 			}
-			return chromedp.SendKeys(input.Selector, text, chromedp.ByQuery).Do(ctx)
+			_, err = chromedp.SendKeys(chromedp.CSS(input.Selector), text)(ctx, t)
+			return err
 		})); err != nil {
 			return nil, nil, fmt.Errorf("type_text: %w", err)
 		}
@@ -449,16 +459,17 @@ func registerInteractionTools(server *mcp.Server, s *mcpSession) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input WaitForInput) (*mcp.CallToolResult, any, error) {
 		actx, cancel := interactionCtx(ctx, s.activeCtx(), input.Timeout)
 		defer cancel()
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
+		if err := chromedp.Do(actx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			backendID, err := resolveRefWithRecovery(ctx, s.refs, input.Selector)
 			if err != nil {
 				return err
 			}
 			if backendID != 0 {
-				_, err := dom.DescribeNode().WithBackendNodeID(backendID).Do(ctx)
+				_, err := chromedp.Call(ctx, dom.DescribeNode, dom.DescribeNodeParams{BackendNodeID: backendID})
 				return err
 			}
-			return chromedp.WaitVisible(input.Selector, chromedp.ByQuery).Do(ctx)
+			_, err = chromedp.WaitVisible(chromedp.CSS(input.Selector))(ctx, t)
+			return err
 		})); err != nil {
 			return nil, nil, fmt.Errorf("wait_for: %w", err)
 		}
@@ -492,9 +503,9 @@ func registerJavaScriptTools(server *mcp.Server, s *mcpSession) {
 		var result any
 		var err error
 		if input.AwaitPromise {
-			err = chromedp.Run(s.activeCtx(), chromedp.EvaluateAsDevTools(input.Expression, &result))
+			result, err = chromedp.Run(s.activeCtx(), chromedp.EvaluateAsDevTools[any](input.Expression, chromedp.EvalAwaitPromise))
 		} else {
-			err = chromedp.Run(s.activeCtx(), chromedp.Evaluate(input.Expression, &result))
+			result, err = chromedp.Run(s.activeCtx(), chromedp.Evaluate[any](input.Expression))
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("evaluate: %w", err)
@@ -635,27 +646,29 @@ func registerTabTools(server *mcp.Server, s *mcpSession) {
 				}},
 			}, TabOutput{ID: input.ID}, nil
 		}
-		tabCtx, tabCancel := chromedp.NewContext(browserCtx, chromedp.WithExistingTarget(target.ID(input.ID)))
+		tabCtx, tabCancel := chromedp.NewContext(browserCtx, chromedp.WithTargetID(target.ID(input.ID)), chromedp.WithDetachOnCancel())
 		// Attach and enable Page+Runtime domains so subsequent navigate/screenshot
 		// calls work reliably. A bare no-op Run attaches but doesn't enable the
 		// domains on the new session, causing timeouts on the next tool call.
 		var out TabOutput
 		out.ID = input.ID
-		// The first Run owns the target event loop. Keep its context alive
+		// The first Do owns the target event loop. Keep its context alive
 		// after attachment; cancel the target itself if startup times out.
 		startup := time.AfterFunc(10*time.Second, tabCancel)
-		err = chromedp.Run(tabCtx,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				if err := page.Enable().Do(ctx); err != nil {
+		err = chromedp.Do(tabCtx,
+			chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				if _, err := cdp.Call(ctx, t, page.Enable, page.EnableParams{}); err != nil {
 					return fmt.Errorf("enable page: %w", err)
 				}
-				if err := runtime.Enable().Do(ctx); err != nil {
+				if _, err := cdp.Call(ctx, t, runtime.Enable, cdp.Empty{}); err != nil {
 					return fmt.Errorf("enable runtime: %w", err)
 				}
-				return nil
+				if out.Title, err = chromedp.Title()(ctx, t); err != nil {
+					return err
+				}
+				out.URL, err = chromedp.Location()(ctx, t)
+				return err
 			}),
-			chromedp.Title(&out.Title),
-			chromedp.Location(&out.URL),
 		)
 		if !startup.Stop() && err == nil {
 			err = context.DeadlineExceeded
@@ -677,7 +690,7 @@ func registerTabTools(server *mcp.Server, s *mcpSession) {
 			return nil, TabOutput{}, fmt.Errorf("new_tab: %w", err)
 		}
 		tabCtx, tabCancel := chromedp.NewContext(browserCtx)
-		var actions []chromedp.Action
+		var actions []chromedp.Action[chromedp.Void]
 		timeout := 10 * time.Second
 		if input.URL != "" {
 			actions = append(actions, chromedp.Navigate(input.URL))
@@ -686,11 +699,12 @@ func registerTabTools(server *mcp.Server, s *mcpSession) {
 		// Enable Page+Runtime domains on the new session to avoid timeouts
 		// in subsequent tool calls (navigate, screenshot, etc.).
 		actions = append(actions,
-			chromedp.ActionFunc(func(ctx context.Context) error {
-				if err := page.Enable().Do(ctx); err != nil {
+			chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+				if _, err := cdp.Call(ctx, t, page.Enable, page.EnableParams{}); err != nil {
 					return fmt.Errorf("enable page: %w", err)
 				}
-				return runtime.Enable().Do(ctx)
+				_, err := cdp.Call(ctx, t, runtime.Enable, cdp.Empty{})
+				return err
 			}),
 		)
 		if err := runWithTimeout(tabCtx, timeout, actions...); err != nil {
@@ -704,7 +718,11 @@ func registerTabTools(server *mcp.Server, s *mcpSession) {
 		if c := chromedp.FromContext(tabCtx); c != nil && c.Target != nil {
 			out.ID = string(c.Target.TargetID)
 		}
-		_ = runWithTimeout(tabCtx, 5*time.Second, chromedp.Title(&out.Title), chromedp.Location(&out.URL))
+		_ = runWithTimeout(tabCtx, 5*time.Second, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			out.Title, _ = chromedp.Title()(ctx, t)
+			out.URL, _ = chromedp.Location()(ctx, t)
+			return nil
+		}))
 		return nil, out, nil
 	})
 
@@ -730,9 +748,7 @@ func registerTabTools(server *mcp.Server, s *mcpSession) {
 		if err := validateTarget(browserCtx, tid); err != nil {
 			return nil, nil, fmt.Errorf("close_tab: %w", err)
 		}
-		if err := chromedp.Run(browserCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return target.CloseTarget(target.ID(tid)).Do(ctx)
-		})); err != nil {
+		if _, err := chromedp.CallBrowser(browserCtx, target.CloseTarget, target.CloseTargetParams{TargetID: target.ID(tid)}); err != nil {
 			return nil, nil, fmt.Errorf("close_tab: %w", err)
 		}
 		return &mcp.CallToolResult{
@@ -782,13 +798,12 @@ func registerConnectTool(server *mcp.Server, s *mcpSession) {
 		// Connect to new endpoint.
 		remoteURL := fmt.Sprintf("ws://%s:%d", host, input.Port)
 		bgCtx := context.Background()
-		allocCtx, allocCancel := chromedp.NewRemoteAllocator(bgCtx, remoteURL)
+		allocCtx, allocCancel := remote.NewAllocator(bgCtx, remoteURL)
 
 		browserCtx, browserCancel := chromedp.NewContext(allocCtx)
 
 		// Verify connection with a quick evaluate.
-		var result any
-		if err := runWithTimeout(browserCtx, 10*time.Second, chromedp.Evaluate("1", &result)); err != nil {
+		if err := runWithTimeout(browserCtx, 10*time.Second, chromedp.Evaluate[chromedp.Void]("1")); err != nil {
 			browserCancel()
 			allocCancel()
 			return nil, ConnectOutput{}, attachFailureError(host, input.Port, err)
@@ -797,7 +812,8 @@ func registerConnectTool(server *mcp.Server, s *mcpSession) {
 		// Get target info.
 		var out ConnectOutput
 		out.Port = input.Port
-		_ = chromedp.Run(browserCtx, chromedp.Title(&out.Title), chromedp.Location(&out.URL))
+		out.Title, _ = chromedp.Run(browserCtx, chromedp.Title())
+		out.URL, _ = chromedp.Run(browserCtx, chromedp.Location())
 
 		// Update session.
 		s.mu.Lock()
@@ -942,15 +958,11 @@ func registerCookieTools(server *mcp.Server, s *mcpSession) {
 		Name:        "get_cookies",
 		Description: "Get browser cookies, optionally filtered by domain",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input GetCookiesInput) (*mcp.CallToolResult, any, error) {
-		var cookies []*network.Cookie
-		err := chromedp.Run(s.activeCtx(), chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			cookies, err = network.GetCookies().Do(ctx)
-			return err
-		}))
+		cookieRes, err := chromedp.Call(s.activeCtx(), network.GetCookies, network.GetCookiesParams{})
 		if err != nil {
 			return nil, nil, fmt.Errorf("get_cookies: %w", err)
 		}
+		cookies := cookieRes.Cookies
 		if input.Domain != "" {
 			var filtered []*network.Cookie
 			for _, c := range cookies {
@@ -975,11 +987,12 @@ func registerCookieTools(server *mcp.Server, s *mcpSession) {
 		Name:        "set_cookie",
 		Description: "Set a browser cookie",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input SetCookieInput) (*mcp.CallToolResult, any, error) {
-		cmd := network.SetCookie(input.Name, input.Value).WithDomain(input.Domain)
-		if input.Path != "" {
-			cmd = cmd.WithPath(input.Path)
-		}
-		if err := chromedp.Run(s.activeCtx(), cmd); err != nil {
+		if _, err := chromedp.Call(s.activeCtx(), network.SetCookie, network.SetCookieParams{
+			Name:   input.Name,
+			Value:  input.Value,
+			Domain: input.Domain,
+			Path:   input.Path,
+		}); err != nil {
 			return nil, nil, fmt.Errorf("set_cookie: %w", err)
 		}
 		return &mcp.CallToolResult{

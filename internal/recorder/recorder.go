@@ -16,13 +16,16 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
-	"github.com/tmc/cdp/internal/chromedp"
-
+	"github.com/chromedp/chromedp"
+	jsonv2 "github.com/go-json-experiment/json"
+	"github.com/go-json-experiment/json/jsontext"
+	jsonv1 "github.com/go-json-experiment/json/v1"
 	"github.com/tmc/cdp/internal/scrub"
 	"github.com/tmc/cdp/internal/sitegroup"
 )
@@ -68,24 +71,25 @@ func (b capturedBody) truncated() bool {
 
 type Recorder struct {
 	sync.Mutex
-	requests     map[network.RequestID]*network.Request
-	responses    map[network.RequestID]*network.Response
-	bodies       map[network.RequestID]capturedBody
-	postData     map[network.RequestID]string
-	timings      map[network.RequestID]*network.EventLoadingFinished
-	failures     map[network.RequestID]*network.EventLoadingFailed
-	requestTags  map[network.RequestID]string // Tag for each request
-	requestPages map[network.RequestID]string // Page domain for each request
-	annotations  []*Annotation                // Manual annotations from shell commands
-	verbose      bool
-	streaming    bool
-	filter       *FilterOption
-	template     string
-	ctx          context.Context // Store context for async body fetching
-	outputDir    string
-	outputFile   string
-	maxBodyBytes int64
-	groupByPage  bool
+	requests      map[network.RequestID]*network.Request
+	responses     map[network.RequestID]*network.Response
+	bodies        map[network.RequestID]capturedBody
+	postData      map[network.RequestID]string
+	requestStarts map[network.RequestID]cdp.MonotonicTime
+	timings       map[network.RequestID]*network.EventLoadingFinished
+	failures      map[network.RequestID]*network.EventLoadingFailed
+	requestTags   map[network.RequestID]string // Tag for each request
+	requestPages  map[network.RequestID]string // Page domain for each request
+	annotations   []*Annotation                // Manual annotations from shell commands
+	verbose       bool
+	streaming     bool
+	filter        *FilterOption
+	template      string
+	ctx           context.Context // Store context for async body fetching
+	outputDir     string
+	outputFile    string
+	maxBodyBytes  int64
+	groupByPage   bool
 
 	// Fetch domain interception
 	fetchBodies map[network.RequestID]capturedBody // Bodies captured via Fetch domain
@@ -245,6 +249,7 @@ func New(opts ...Option) (*Recorder, error) {
 		responses:       make(map[network.RequestID]*network.Response),
 		bodies:          make(map[network.RequestID]capturedBody),
 		postData:        make(map[network.RequestID]string),
+		requestStarts:   make(map[network.RequestID]cdp.MonotonicTime),
 		timings:         make(map[network.RequestID]*network.EventLoadingFinished),
 		failures:        make(map[network.RequestID]*network.EventLoadingFailed),
 		requestTags:     make(map[network.RequestID]string),
@@ -324,13 +329,31 @@ func (r *Recorder) captureBody(body []byte) capturedBody {
 	return c
 }
 
+// marshalHAR writes decoded content bytes using the encoding declared by the entry.
+func marshalHAR(v any, opts ...jsonv2.Options) ([]byte, error) {
+	options := []jsonv2.Options{jsonv1.DefaultOptionsV1(), jsonv2.WithMarshalers(jsonv2.MarshalFunc(func(c *har.Content) ([]byte, error) {
+		return json.Marshal(contentWithText(c))
+	}))}
+	return jsonv2.Marshal(v, append(options, opts...)...)
+}
+
+type contentView struct {
+	*har.Content
+	Text string `json:"text,omitempty"`
+}
+
+func contentWithText(c *har.Content) contentView {
+	if c.Encoding == "base64" {
+		return contentView{c, base64.StdEncoding.EncodeToString(c.Text)}
+	}
+	return contentView{c, string(c.Text)}
+}
+
 func setContentBody(content *har.Content, mimeType string, body capturedBody) {
 	content.Size = int64(body.OriginalSize)
+	content.Text = body.Data
 	if isBinaryContent(mimeType) {
-		content.Text = base64.StdEncoding.EncodeToString(body.Data)
 		content.Encoding = "base64"
-	} else {
-		content.Text = string(body.Data)
 	}
 	if body.truncated() {
 		content.Comment = fmt.Sprintf("body truncated: captured %d of %d bytes", len(body.Data), body.OriginalSize)
@@ -380,6 +403,7 @@ func (r *Recorder) HandleNetworkEvent(ctx context.Context) func(interface{}) {
 			if r.verbose {
 				log.Printf("Request: %s %s", e.Request.Method, e.Request.URL)
 			}
+			r.requestStarts[e.RequestID] = e.Timestamp
 			r.requests[e.RequestID] = e.Request
 			r.requestPages[e.RequestID] = r.pageDomain
 			// Tag this request with the current tag
@@ -392,9 +416,7 @@ func (r *Recorder) HandleNetworkEvent(ctx context.Context) func(interface{}) {
 				// Concatenate all post data entries
 				var postDataBuilder strings.Builder
 				for _, entry := range e.Request.PostDataEntries {
-					if entry.Bytes != "" {
-						postDataBuilder.WriteString(entry.Bytes)
-					}
+					postDataBuilder.Write(entry.Bytes)
 				}
 				if postDataBuilder.Len() > 0 {
 					r.postData[e.RequestID] = postDataBuilder.String()
@@ -470,14 +492,9 @@ func (r *Recorder) HandleNetworkEvent(ctx context.Context) func(interface{}) {
 				req := r.requests[reqID]
 				r.Unlock()
 				if !hasPostData && req != nil && req.HasPostData {
-					var postData []byte
-					if err := chromedp.Run(fetchCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-						var fetchErr error
-						postData, fetchErr = network.GetRequestPostData(reqID).Do(ctx)
-						return fetchErr
-					})); err == nil && len(postData) > 0 {
+					if res, err := chromedp.Call(fetchCtx, network.GetRequestPostData, network.GetRequestPostDataParams{RequestID: reqID}); err == nil && len(res.PostData) > 0 {
 						r.Lock()
-						r.postData[reqID] = string(postData)
+						r.postData[reqID] = string(res.PostData)
 						r.Unlock()
 					}
 				}
@@ -505,12 +522,8 @@ func (r *Recorder) HandleNetworkEvent(ctx context.Context) func(interface{}) {
 					return
 				}
 
-				var body []byte
-				err := chromedp.Run(fetchCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-					var fetchErr error
-					body, fetchErr = network.GetResponseBody(reqID).Do(ctx)
-					return fetchErr
-				}))
+				res, err := chromedp.Call(fetchCtx, network.GetResponseBody, network.GetResponseBodyParams{RequestID: reqID})
+				body := res.Body
 				if err != nil {
 					// Body unavailable — expected for redirects, cached, and
 					// service-worker responses. Stream entry without body.
@@ -589,9 +602,7 @@ func (r *Recorder) HandleFetchEvent(ctx context.Context) func(interface{}) {
 		if e.ResponseStatusCode == 0 {
 			// Request stage — let it through.
 			go func() {
-				if err := chromedp.Run(ctx, chromedp.ActionFunc(func(c context.Context) error {
-					return fetch.ContinueRequest(e.RequestID).Do(c)
-				})); err != nil {
+				if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: e.RequestID}); err != nil {
 					if r.verbose {
 						log.Printf("fetch: continue request %s: %v", e.RequestID, err)
 					}
@@ -607,9 +618,7 @@ func (r *Recorder) HandleFetchEvent(ctx context.Context) func(interface{}) {
 			go func() {
 				continueCtx, cancel := context.WithTimeout(ctx, fetchContinueTimeout)
 				defer cancel()
-				if err := chromedp.Run(continueCtx, chromedp.ActionFunc(func(c context.Context) error {
-					return fetch.ContinueResponse(e.RequestID).Do(c)
-				})); err != nil && r.verbose {
+				if _, err := chromedp.Call(continueCtx, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: e.RequestID}); err != nil && r.verbose {
 					log.Printf("fetch: continue large response %s: %v", e.RequestID, err)
 				}
 			}()
@@ -635,12 +644,8 @@ func (r *Recorder) HandleFetchEvent(ctx context.Context) func(interface{}) {
 			go func() {
 				bodyCtx, bodyCancel := context.WithTimeout(ctx, fetchBodyTimeout)
 				defer bodyCancel()
-				var body []byte
-				err := chromedp.Run(bodyCtx, chromedp.ActionFunc(func(c context.Context) error {
-					var fetchErr error
-					body, fetchErr = fetch.GetResponseBody(e.RequestID).Do(c)
-					return fetchErr
-				}))
+				res, err := chromedp.Call(bodyCtx, fetch.GetResponseBody, fetch.GetResponseBodyParams{RequestID: e.RequestID})
+				body := res.Body
 				bodyCh <- bodyResult{body: body, err: err}
 			}()
 
@@ -660,9 +665,7 @@ func (r *Recorder) HandleFetchEvent(ctx context.Context) func(interface{}) {
 			// a fresh deadline so a timed-out body request cannot leave Chrome
 			// paused indefinitely.
 			continueCtx, continueCancel := context.WithTimeout(ctx, fetchContinueTimeout)
-			contErr := chromedp.Run(continueCtx, chromedp.ActionFunc(func(c context.Context) error {
-				return fetch.ContinueResponse(e.RequestID).Do(c)
-			}))
+			_, contErr := chromedp.Call(continueCtx, fetch.ContinueResponse, fetch.ContinueResponseParams{RequestID: e.RequestID})
 			continueCancel()
 			if contErr != nil {
 				if r.verbose {
@@ -704,9 +707,7 @@ func (r *Recorder) HandleFetchEvent(ctx context.Context) func(interface{}) {
 				if e.Request.HasPostData && len(e.Request.PostDataEntries) > 0 {
 					var b strings.Builder
 					for _, entry := range e.Request.PostDataEntries {
-						if entry.Bytes != "" {
-							b.WriteString(entry.Bytes)
-						}
+						b.Write(entry.Bytes)
 					}
 					if b.Len() > 0 {
 						r.postData[netID] = b.String()
@@ -881,15 +882,18 @@ func (r *Recorder) scrubEntry(entry *har.Entry) {
 			entry.Response.Headers[i].Value = r.scrubber.ScrubHeaderValue(
 				entry.Response.Headers[i].Name, entry.Response.Headers[i].Value)
 		}
-		if entry.Response.Content != nil && entry.Response.Content.Text != "" {
-			if r.verbose && r.scrubber.SkipsText(entry.Response.Content.Text) {
+		if entry.Response.Content != nil && len(entry.Response.Content.Text) > 0 && entry.Response.Content.Encoding != "base64" {
+			if r.verbose && r.scrubber.SkipsText(string(entry.Response.Content.Text)) {
 				var u string
 				if entry.Request != nil {
 					u = entry.Request.URL
 				}
 				log.Printf("scrub: skipped %d-byte response body of %s: over size cap", len(entry.Response.Content.Text), u)
 			}
-			entry.Response.Content.Text, _ = r.scrubber.ScrubText(entry.Response.Content.Text)
+			text, changes := r.scrubber.ScrubText(string(entry.Response.Content.Text))
+			if changes > 0 {
+				entry.Response.Content.Text = []byte(text)
+			}
 		}
 	}
 }
@@ -956,7 +960,7 @@ func (r *Recorder) streamEntryAtPage(entry *har.Entry, page, dir string) {
 		return
 	}
 
-	jsonBytes, err := json.Marshal(entry)
+	jsonBytes, err := marshalHAR(entry)
 	if err != nil {
 		if r.verbose {
 			log.Printf("Error marshaling entry: %v", err)
@@ -1106,11 +1110,15 @@ func (r *Recorder) HAR() (*har.HAR, error) {
 			setContentBody(harResponse.Content, resp.MimeType, body)
 		}
 
+		elapsed := float64(-1)
+		if start, ok := r.requestStarts[reqID]; ok && timing.Timestamp >= start {
+			elapsed = float64(timing.Timestamp-start) * 1000
+		}
 		entry := &har.Entry{
 			StartedDateTime: time.Now().Format(time.RFC3339),
 			Request:         harRequest,
 			Response:        harResponse,
-			Time:            float64(timing.Timestamp.Time().UnixNano()) / float64(time.Millisecond),
+			Time:            elapsed,
 		}
 
 		// Add tag to entry comment if present
@@ -1171,7 +1179,7 @@ func (r *Recorder) WriteHAR(filename string) error {
 		},
 	}
 
-	jsonBytes, err := json.MarshalIndent(harWithAnnotations, "", "  ")
+	jsonBytes, err := marshalHAR(harWithAnnotations, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("failed to marshal HAR data: %w", err)
 	}
@@ -1295,7 +1303,19 @@ func (r *Recorder) applyTemplate(entry *har.Entry) (*har.Entry, error) {
 	}
 
 	var buf strings.Builder
-	if err := t.Execute(&buf, entry); err != nil {
+	var data any = entry
+	if entry.Response != nil && entry.Response.Content != nil {
+		// Templates see the HAR text field as a string, including base64 for binary bodies.
+		type response struct {
+			*har.Response
+			Content contentView
+		}
+		data = struct {
+			*har.Entry
+			Response response
+		}{entry, response{entry.Response, contentWithText(entry.Response.Content)}}
+	}
+	if err := t.Execute(&buf, data); err != nil {
 		return nil, fmt.Errorf("failed to execute template %q: %w", r.template, err)
 	}
 
@@ -1303,7 +1323,7 @@ func (r *Recorder) applyTemplate(entry *har.Entry) (*har.Entry, error) {
 		StartedDateTime: entry.StartedDateTime,
 		Response: &har.Response{
 			Content: &har.Content{
-				Text: buf.String(),
+				Text: []byte(buf.String()),
 			},
 		},
 	}, nil
@@ -1312,10 +1332,11 @@ func (r *Recorder) applyTemplate(entry *har.Entry) (*har.Entry, error) {
 // AddNote adds a text annotation to the recording
 func (r *Recorder) AddNote(ctx context.Context, description string) error {
 	// Get current URL with a short timeout
-	var currentURL string
+
 	urlCtx, urlCancel := context.WithTimeout(ctx, 2*time.Second)
 	defer urlCancel()
-	if err := chromedp.Run(urlCtx, chromedp.Location(&currentURL)); err != nil {
+	currentURL, err := chromedp.Run(urlCtx, chromedp.Location())
+	if err != nil {
 		if r.verbose {
 			log.Printf("Warning: Could not get current URL: %v", err)
 		}
@@ -1342,20 +1363,22 @@ func (r *Recorder) AddNote(ctx context.Context, description string) error {
 // AddScreenshot captures a screenshot with description
 func (r *Recorder) AddScreenshot(ctx context.Context, description string) error {
 	// Get current URL with a short timeout
-	var currentURL string
+
 	urlCtx, urlCancel := context.WithTimeout(ctx, 2*time.Second)
 	defer urlCancel()
-	if err := chromedp.Run(urlCtx, chromedp.Location(&currentURL)); err != nil {
+	currentURL, err := chromedp.Run(urlCtx, chromedp.Location())
+	if err != nil {
 		if r.verbose {
 			log.Printf("Warning: Could not get current URL: %v", err)
 		}
 	}
 
 	// Capture screenshot with timeout
-	var buf []byte
+
 	screenshotCtx, screenshotCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer screenshotCancel()
-	if err := chromedp.Run(screenshotCtx, chromedp.FullScreenshot(&buf, 100)); err != nil {
+	buf, err := chromedp.Run(screenshotCtx, chromedp.FullScreenshot(100))
+	if err != nil {
 		return fmt.Errorf("capturing screenshot: %w", err)
 	}
 
@@ -1382,27 +1405,26 @@ func (r *Recorder) AddScreenshot(ctx context.Context, description string) error 
 // AddDOMSnapshot captures the current DOM state
 func (r *Recorder) AddDOMSnapshot(ctx context.Context, description string) error {
 	// Get current URL with a short timeout
-	var currentURL string
+
 	urlCtx, urlCancel := context.WithTimeout(ctx, 2*time.Second)
 	defer urlCancel()
-	if err := chromedp.Run(urlCtx, chromedp.Location(&currentURL)); err != nil {
+	currentURL, err := chromedp.Run(urlCtx, chromedp.Location())
+	if err != nil {
 		if r.verbose {
 			log.Printf("Warning: Could not get current URL: %v", err)
 		}
 	}
 
 	// Get the outer HTML of the document with timeout
-	var domHTML string
+
 	domCtx, domCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer domCancel()
-	if err := chromedp.Run(domCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		node, err := dom.GetDocument().Do(ctx)
-		if err != nil {
-			return err
-		}
-		domHTML, err = dom.GetOuterHTML().WithNodeID(node.NodeID).Do(ctx)
-		return err
-	})); err != nil {
+	doc, err := chromedp.Call(domCtx, dom.GetDocument, dom.GetDocumentParams{})
+	if err != nil {
+		return fmt.Errorf("getting document: %w", err)
+	}
+	html, err := chromedp.Call(domCtx, dom.GetOuterHTML, dom.GetOuterHTMLParams{NodeID: doc.Root.NodeID})
+	if err != nil {
 		return fmt.Errorf("capturing DOM: %w", err)
 	}
 
@@ -1410,7 +1432,7 @@ func (r *Recorder) AddDOMSnapshot(ctx context.Context, description string) error
 		Type:        "dom",
 		Timestamp:   time.Now(),
 		Description: description,
-		Data:        domHTML,
+		Data:        html.OuterHTML,
 		MimeType:    "text/html",
 		URL:         currentURL,
 	}
@@ -1420,7 +1442,7 @@ func (r *Recorder) AddDOMSnapshot(ctx context.Context, description string) error
 	r.Unlock()
 
 	if r.verbose {
-		log.Printf("Added DOM snapshot: %s (%d bytes, URL: %s)", description, len(domHTML), currentURL)
+		log.Printf("Added DOM snapshot: %s (%d bytes, URL: %s)", description, len(html.OuterHTML), currentURL)
 	}
 
 	return nil

@@ -74,10 +74,6 @@
 // ${ARGN}, with ${ARGC} holding the count; the process environment plus
 // anything from WithEnv is available as ${NAME}.
 //
-// For worked examples and the fuller prose treatment of each command group,
-// see skills/writing-cdp-scripts/references/script-format.md in the module
-// source.
-//
 // # Stability and Compatibility
 //
 // The module is pre-v1, so nothing here carries a v1 compatibility promise

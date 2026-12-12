@@ -19,8 +19,8 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/har"
 	"github.com/chromedp/cdproto/network"
-	"github.com/chromedp/cdproto/runtime"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 
 	"github.com/tmc/cdp/internal/blocking"
 	"github.com/tmc/cdp/internal/browser"
@@ -433,7 +433,7 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 	if opts.debugPort > 0 {
 		// The flag value must be a string.
 		portStr := fmt.Sprintf("%d", opts.debugPort)
-		copts = append(copts, chromedp.Flag("remote-debugging-port", portStr))
+		copts = append(copts, chromedp.Flag("remote-debugging-port", portStr), remote.WebSocket)
 		if opts.verbose {
 			log.Printf("Using debug port: %s", portStr)
 		}
@@ -480,7 +480,7 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 	testCtx, testCancel := context.WithTimeout(taskCtx, 180*time.Second)
 	defer testCancel()
 
-	testErr := chromedp.Run(testCtx, chromedp.Navigate("about:blank"))
+	testErr := chromedp.Do(testCtx, chromedp.Navigate("about:blank"))
 	if testErr != nil {
 		if opts.verbose {
 			log.Printf("Chrome connection test failed: %v", testErr)
@@ -516,18 +516,14 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 		log.Printf("Enabling network recording and attaching event listeners...")
 	}
 
-	if err := chromedp.Run(taskCtx,
-		network.Enable(),
-		chromedp.ActionFunc(func(ctx context.Context) error {
-			// Attach listeners synchronously within the same action
-			chromedp.ListenTarget(ctx, rec.HandleNetworkEvent(ctx))
-			if opts.verbose {
-				log.Printf("Network event listeners attached successfully")
-			}
-			return nil
-		}),
-	); err != nil {
+	if _, err := chromedp.Call(taskCtx, network.Enable, network.EnableParams{}); err != nil {
 		return fmt.Errorf("%w: failed to enable network monitoring: %w", browser.ErrNetwork, err)
+	}
+	if err := chromedp.Listen(taskCtx, rec.HandleNetworkEvent(taskCtx)); err != nil {
+		return fmt.Errorf("%w: failed to attach network listeners: %w", browser.ErrNetwork, err)
+	}
+	if opts.verbose {
+		log.Printf("Network event listeners attached successfully")
 	}
 
 	// Set up blocking if enabled
@@ -564,17 +560,19 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 		}
 
 		// Enable fetch domain for request interception
-		if err := chromedp.Run(taskCtx, fetch.Enable()); err != nil {
+		if _, err := chromedp.Call(taskCtx, fetch.Enable, fetch.EnableParams{}); err != nil {
 			return fmt.Errorf("enabling fetch domain for blocking: %w", err)
 		}
 
 		// Set up the request interceptor
-		chromedp.ListenTarget(taskCtx, func(ev interface{}) {
+		if err := chromedp.Listen(taskCtx, func(ev interface{}) {
 			switch e := ev.(type) {
 			case *fetch.EventRequestPaused:
 				go handleBlockingRequest(taskCtx, blockingEngine, e, opts.verbose)
 			}
-		})
+		}); err != nil {
+			return fmt.Errorf("listening for fetch events: %w", err)
+		}
 
 		if opts.verbose {
 			log.Printf("Blocking engine initialized with %d rules", len(blockingEngine.ListRules()))
@@ -597,7 +595,7 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 			log.Printf("Network monitoring is active, proceeding with navigation...")
 		}
 
-		if err := chromedp.Run(navCtx, chromedp.Navigate(opts.startURL)); err != nil {
+		if err := chromedp.Do(navCtx, chromedp.Navigate(opts.startURL)); err != nil {
 			return fmt.Errorf("%w: failed to navigate to URL %q: %w", browser.ErrNavigation, opts.startURL, err)
 		}
 
@@ -627,7 +625,7 @@ func (r *Runner) Run(ctx context.Context, opts options) error {
 			selectorCtx, selectorCancel := context.WithTimeout(taskCtx, time.Duration(opts.stableTimeout)*time.Second)
 			defer selectorCancel()
 
-			if err := chromedp.Run(selectorCtx, chromedp.WaitVisible(opts.waitSelector)); err != nil {
+			if err := chromedp.Do(selectorCtx, chromedp.WaitVisible(opts.waitSelector)); err != nil {
 				if opts.verbose {
 					log.Printf("Failed to wait for selector '%s': %v", opts.waitSelector, err)
 				}
@@ -715,13 +713,13 @@ func runInteractiveMode(ctx context.Context, verbose bool) error {
 		}
 
 		// Execute the JavaScript in the browser
-		var result string
-		err := chromedp.Run(ctx,
-			chromedp.Evaluate(cmd, &result),
+		result, err := chromedp.Run(ctx,
+			chromedp.Evaluate[string](cmd),
 		)
 
 		if err != nil {
-			if execErr, ok := err.(*runtime.ExceptionDetails); ok {
+			var execErr *chromedp.ExceptionError
+			if errors.As(err, &execErr) {
 				fmt.Printf("Error: %s\n", execErr.Text)
 			} else {
 				fmt.Printf("Error: %v\n", err)
@@ -759,12 +757,12 @@ func waitForEnhancedStability(ctx context.Context, opts options) error {
 	}
 
 	// Enable network domain for monitoring
-	if err := chromedp.Run(stableCtx, network.Enable()); err != nil {
+	if _, err := chromedp.Call(stableCtx, network.Enable, network.EnableParams{}); err != nil {
 		return fmt.Errorf("%w: failed to enable network domain: %w", browser.ErrNetwork, err)
 	}
 
 	// Wait for DOM to be ready first
-	if err := chromedp.Run(stableCtx, chromedp.WaitReady("body")); err != nil {
+	if err := chromedp.Do(stableCtx, chromedp.WaitReady("body")); err != nil {
 		return fmt.Errorf("%w: timed out waiting for DOM ready: %w", browser.ErrTimeout, err)
 	}
 
@@ -875,8 +873,7 @@ func waitForResources(ctx context.Context, opts options) error {
 			case <-resourceCtx.Done():
 				return fmt.Errorf("timeout waiting for %s", check.name)
 			case <-ticker.C:
-				var result bool
-				if err := chromedp.Run(resourceCtx, chromedp.Evaluate(check.script, &result)); err == nil && result {
+				if result, err := chromedp.Run(resourceCtx, chromedp.Evaluate[bool](check.script)); err == nil && result {
 					if opts.verbose {
 						log.Printf("All %s loaded", check.name)
 					}
@@ -900,20 +897,18 @@ func waitForJSExecution(ctx context.Context, opts options) error {
 	defer cancel()
 
 	// Wait for next animation frame
-	var frameComplete bool
-	if err := chromedp.Run(jsCtx, chromedp.Evaluate(`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`, &frameComplete)); err != nil {
+	if _, err := chromedp.Run(jsCtx, chromedp.Evaluate[bool](`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`, chromedp.EvalAwaitPromise)); err != nil {
 		return fmt.Errorf("waiting for animation frame: %w", err)
 	}
 
 	// Wait for idle callback if available
-	var idleComplete bool
-	if err := chromedp.Run(jsCtx, chromedp.Evaluate(`new Promise(resolve => {
+	if _, err := chromedp.Run(jsCtx, chromedp.Evaluate[bool](`new Promise(resolve => {
 		if ('requestIdleCallback' in window) {
 			requestIdleCallback(() => resolve(true), { timeout: 1000 });
 		} else {
 			setTimeout(() => resolve(true), 0);
 		}
-	})`, &idleComplete)); err != nil {
+	})`, chromedp.EvalAwaitPromise)); err != nil {
 		return fmt.Errorf("waiting for idle callback: %w", err)
 	}
 
@@ -931,7 +926,7 @@ func waitForLegacyStability(ctx context.Context, opts options) error {
 	defer cancel()
 
 	// Wait for page load
-	if err := chromedp.Run(stableCtx, chromedp.WaitReady("body")); err != nil {
+	if err := chromedp.Do(stableCtx, chromedp.WaitReady("body")); err != nil {
 		return fmt.Errorf("waiting for page to be ready: %w", err)
 	}
 
@@ -1150,7 +1145,10 @@ func handleBlockingRequest(ctx context.Context, blockingEngine *blocking.Blockin
 	// Check if the request should be blocked
 	if blockingEngine != nil && blockingEngine.ShouldBlock(ev.Request.URL) {
 		// Block the request
-		if err := chromedp.Run(ctx, fetch.FailRequest(ev.RequestID, network.ErrorReasonAccessDenied)); err != nil {
+		if _, err := chromedp.Call(ctx, fetch.FailRequest, fetch.FailRequestParams{
+			RequestID:   ev.RequestID,
+			ErrorReason: network.ErrorReasonAccessDenied,
+		}); err != nil {
 			if verbose {
 				log.Printf("Error blocking request %s: %v", ev.Request.URL, err)
 			}
@@ -1159,7 +1157,9 @@ func handleBlockingRequest(ctx context.Context, blockingEngine *blocking.Blockin
 	}
 
 	// Continue the request as normal
-	if err := chromedp.Run(ctx, fetch.ContinueRequest(ev.RequestID)); err != nil {
+	if _, err := chromedp.Call(ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{
+		RequestID: ev.RequestID,
+	}); err != nil {
 		if verbose {
 			log.Printf("Error continuing request %s: %v", ev.Request.URL, err)
 		}

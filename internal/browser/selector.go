@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-
-	"github.com/tmc/cdp/internal/chromedp"
 )
 
 // SelectorEngine provides different selector strategies similar to Playwright
@@ -137,38 +135,38 @@ func parseCompoundSelector(selector string) Selector {
 }
 
 // ToChromedpSelector converts to chromedp selector
-func (s Selector) ToChromedpSelector() (string, chromedp.QueryOption) {
+func (s Selector) ToChromedpSelector() string {
 	switch s.Engine {
 	case XPath:
-		return s.Value, chromedp.BySearch
+		return s.Value
 	case Text:
 		// Convert text selector to XPath with exact match
 		if s.Modifiers.Normalize {
-			return fmt.Sprintf("//*[normalize-space(text())='%s']", normalizeWhitespace(s.Value)), chromedp.BySearch
+			return fmt.Sprintf("//*[normalize-space(text())='%s']", normalizeWhitespace(s.Value))
 		}
-		return fmt.Sprintf("//*[text()='%s']", s.Value), chromedp.BySearch
+		return fmt.Sprintf("//*[text()='%s']", s.Value)
 	case TextPartial:
 		// Convert partial text selector to XPath
 		if s.Modifiers.CaseInsensitive {
 			return fmt.Sprintf("//*[contains(translate(text(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), '%s')]",
-				strings.ToLower(s.Value)), chromedp.BySearch
+				strings.ToLower(s.Value))
 		}
-		return fmt.Sprintf("//*[contains(text(), '%s')]", s.Value), chromedp.BySearch
+		return fmt.Sprintf("//*[contains(text(), '%s')]", s.Value)
 	case TextRegex:
 		// Regex selectors are resolved by JavaScript evaluation.
 		// This returns an XPath that will be post-processed
-		return fmt.Sprintf("regex:%s", s.Value), chromedp.ByJSPath
+		return fmt.Sprintf("regex:%s", s.Value)
 	case Role:
 		// Role selector with ARIA attribute fallbacks.
-		return buildRoleSelector(s.Value), chromedp.ByQuery
+		return buildRoleSelector(s.Value)
 	case TestID:
 		// Convert test-id selector to CSS
-		return fmt.Sprintf("[data-testid='%s']", s.Value), chromedp.ByQuery
+		return fmt.Sprintf("[data-testid='%s']", s.Value)
 	case Compound:
 		// Handle compound selectors
-		return buildCompoundSelector(s), chromedp.ByJSPath
+		return buildCompoundSelector(s)
 	default:
-		return s.Value, chromedp.ByQuery
+		return s.Value
 	}
 }
 
@@ -214,7 +212,7 @@ func buildCompoundSelector(s Selector) string {
 	// Return a special format that the browser package can interpret
 	parts := make([]string, len(s.Subqueries))
 	for i, sub := range s.Subqueries {
-		selector, _ := sub.ToChromedpSelector()
+		selector := sub.ToChromedpSelector()
 		parts[i] = selector
 	}
 
@@ -661,7 +659,7 @@ func (l *Locator) GetText() (string, error) {
 
 // Element finds the element matching the locator
 func (l *Locator) Element() (*ElementHandle, error) {
-	selector, _ := l.selector.ToChromedpSelector()
+	selector := l.selector.ToChromedpSelector()
 
 	// Apply additional filters if needed
 	if l.options.HasText != "" {
@@ -691,7 +689,7 @@ func (l *Locator) Element() (*ElementHandle, error) {
 
 // Elements finds all elements matching the locator
 func (l *Locator) Elements() ([]*ElementHandle, error) {
-	selector, _ := l.selector.ToChromedpSelector()
+	selector := l.selector.ToChromedpSelector()
 	return l.page.QuerySelectorAll(selector)
 }
 
@@ -715,7 +713,7 @@ func (l *Locator) IsVisible() (bool, error) {
 
 // WaitFor waits for the element to match a condition
 func (l *Locator) WaitFor(opts ...WaitOption) error {
-	selector, _ := l.selector.ToChromedpSelector()
+	selector := l.selector.ToChromedpSelector()
 	return l.page.WaitForSelector(selector, opts...)
 }
 
@@ -800,7 +798,7 @@ func (l *Locator) Parent() *Locator {
 
 // buildXPathWithAxis builds XPath with axis navigation
 func (l *Locator) buildXPathWithAxis(axis string) string {
-	baseSelector, _ := l.selector.ToChromedpSelector()
+	baseSelector := l.selector.ToChromedpSelector()
 	if l.selector.Engine == XPath {
 		return fmt.Sprintf("(%s)/%s::*", baseSelector, axis)
 	}

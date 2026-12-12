@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- State save/load tools ---
@@ -43,47 +42,38 @@ func registerStateTools(server *mcp.Server, s *mcpSession) {
 		state := browserState{}
 
 		// Capture cookies.
-		var cookies []*network.Cookie
-		err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			cookies, err = network.GetCookies().Do(ctx)
-			return err
-		}))
-		if err == nil {
-			for _, c := range cookies {
+		if cookieRes, err := chromedp.Call(actx, network.GetCookies, network.GetCookiesParams{}); err == nil {
+			for _, c := range cookieRes.Cookies {
 				state.Cookies = append(state.Cookies, cookieToCookieParam(c))
 			}
 		}
 
 		// Capture localStorage.
-		var ls map[string]string
-		if err := chromedp.Run(actx, chromedp.Evaluate(`(function() {
+		if ls, err := chromedp.Run(actx, chromedp.Evaluate[map[string]string](`(function() {
 			var r = {};
 			for (var i = 0; i < localStorage.length; i++) {
 				var k = localStorage.key(i);
 				r[k] = localStorage.getItem(k);
 			}
 			return r;
-		})()`, &ls)); err == nil {
+		})()`)); err == nil {
 			state.LocalStorage = ls
 		}
 
 		// Capture sessionStorage.
-		var ss map[string]string
-		if err := chromedp.Run(actx, chromedp.Evaluate(`(function() {
+		if ss, err := chromedp.Run(actx, chromedp.Evaluate[map[string]string](`(function() {
 			var r = {};
 			for (var i = 0; i < sessionStorage.length; i++) {
 				var k = sessionStorage.key(i);
 				r[k] = sessionStorage.getItem(k);
 			}
 			return r;
-		})()`, &ss)); err == nil {
+		})()`)); err == nil {
 			state.SessionStorage = ss
 		}
 
 		// Capture current URL.
-		var loc string
-		if err := chromedp.Run(actx, chromedp.Location(&loc)); err == nil {
+		if loc, err := chromedp.Run(actx, chromedp.Location()); err == nil {
 			state.URL = loc
 		}
 
@@ -124,14 +114,14 @@ func registerStateTools(server *mcp.Server, s *mcpSession) {
 
 		// Navigate to saved URL first (so storage operations target the right origin).
 		if state.URL != "" {
-			if err := chromedp.Run(actx, chromedp.Navigate(state.URL)); err != nil {
+			if err := chromedp.Do(actx, chromedp.Navigate(state.URL)); err != nil {
 				return nil, nil, fmt.Errorf("load_state: navigate: %w", err)
 			}
 		}
 
 		// Restore cookies.
 		if len(state.Cookies) > 0 {
-			if err := chromedp.Run(actx, network.SetCookies(state.Cookies)); err != nil {
+			if _, err := chromedp.Call(actx, network.SetCookies, network.SetCookiesParams{Cookies: state.Cookies}); err != nil {
 				return nil, nil, fmt.Errorf("load_state: set cookies: %w", err)
 			}
 		}
@@ -139,7 +129,7 @@ func registerStateTools(server *mcp.Server, s *mcpSession) {
 		// Restore localStorage.
 		for k, v := range state.LocalStorage {
 			js := fmt.Sprintf(`localStorage.setItem(%q, %q)`, k, v)
-			if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+			if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 				return nil, nil, fmt.Errorf("load_state: set localStorage: %w", err)
 			}
 		}
@@ -147,7 +137,7 @@ func registerStateTools(server *mcp.Server, s *mcpSession) {
 		// Restore sessionStorage.
 		for k, v := range state.SessionStorage {
 			js := fmt.Sprintf(`sessionStorage.setItem(%q, %q)`, k, v)
-			if err := chromedp.Run(actx, chromedp.Evaluate(js, nil)); err != nil {
+			if err := chromedp.Do(actx, chromedp.Evaluate[chromedp.Void](js)); err != nil {
 				return nil, nil, fmt.Errorf("load_state: set sessionStorage: %w", err)
 			}
 		}
@@ -171,8 +161,7 @@ func cookieToCookieParam(c *network.Cookie) *network.CookieParam {
 		p.SameSite = c.SameSite
 	}
 	if c.Expires > 0 {
-		ts := cdp.TimeSinceEpoch(time.Unix(int64(c.Expires), 0))
-		p.Expires = &ts
+		p.Expires = cdp.TimeSinceEpoch(c.Expires)
 	}
 	return p
 }

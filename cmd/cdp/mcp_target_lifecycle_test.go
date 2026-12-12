@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/tmc/cdp/internal/browser"
-	"github.com/tmc/cdp/internal/chromedp"
 	"github.com/tmc/cdp/internal/testutil"
 )
 
@@ -24,14 +24,14 @@ func targetLifecycleBrowser(t *testing.T) (context.Context, string, string, []ta
 		t.Skip("no Chromium browser available")
 	}
 	profile := t.TempDir()
-	options := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.UserDataDir(profile))
+	options := append(chromedp.DefaultExecAllocatorOptions[:], remote.WebSocket, chromedp.ExecPath(path), chromedp.UserDataDir(profile))
 	alloc, stop := chromedp.NewExecAllocator(context.Background(), options...)
 	t.Cleanup(stop)
 	ctx, stop := chromedp.NewContext(alloc)
 	t.Cleanup(stop)
 	ctx, stop = context.WithTimeout(ctx, 30*time.Second)
 	t.Cleanup(stop)
-	if err := chromedp.Run(ctx); err != nil {
+	if err := chromedp.Do(ctx); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -50,19 +50,14 @@ func targetLifecycleBrowser(t *testing.T) (context.Context, string, string, []ta
 	host := "ws://127.0.0.1:" + parts[0]
 	var ids []target.ID
 	for i := 0; i < 2; i++ {
-		var id target.ID
-		err := chromedp.Run(ctx, chromedp.ActionFunc(func(c context.Context) error {
-			var err error
-			id, err = target.CreateTarget("about:blank").Do(cdp.WithExecutor(c, chromedp.FromContext(c).Browser))
-			return err
-		}))
+		res, err := chromedp.CallBrowser(ctx, target.CreateTarget, target.CreateTargetParams{URL: "about:blank"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		ids = append(ids, res.TargetID)
 	}
 	events := make(chan target.ID, 16)
-	chromedp.ListenBrowser(ctx, func(event any) {
+	_ = chromedp.ListenBrowser(ctx, func(event any) {
 		if e, ok := event.(*target.EventTargetDestroyed); ok {
 			select {
 			case events <- e.TargetID:
@@ -129,8 +124,7 @@ func TestProductionRemoteDisconnect(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var value int
-			if err := chromedp.Run(b.Context(), chromedp.Evaluate("1", &value)); err != nil || value != 1 {
+			if value, err := chromedp.Run(b.Context(), chromedp.Evaluate[int]("1")); err != nil || value != 1 {
 				t.Fatalf("attached evaluation=%d err=%v", value, err)
 			}
 			connection := chromedp.FromContext(b.Context()).Browser
@@ -162,7 +156,7 @@ func TestProductionExplicitPageClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	if err := chromedp.Run(b.Context()); err != nil {
+	if err := chromedp.Do(b.Context()); err != nil {
 		t.Fatal(err)
 	}
 	p, err := b.AttachToTarget(string(ids[1]))
@@ -197,7 +191,7 @@ func TestProductionExplicitPageClose(t *testing.T) {
 
 func TestProductionMonitorDetach(t *testing.T) {
 	controller, _, _, ids := targetLifecycleBrowser(t)
-	monitor := newAllTabsMonitor(controller, false, func(ctx context.Context) error { return chromedp.Run(ctx, chromedp.Evaluate("1", nil)) })
+	monitor := newAllTabsMonitor(controller, false, func(ctx context.Context) error { return chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void]("1")) })
 	if err := monitor.Start(); err != nil {
 		t.Fatal(err)
 	}

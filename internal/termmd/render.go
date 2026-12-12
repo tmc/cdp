@@ -1,225 +1,105 @@
+// Package termmd renders Markdown as readable plain text for terminals.
 package termmd
 
 import (
-	"bytes"
 	"fmt"
-	"io"
-	"os"
+	"regexp"
 	"strings"
-
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/renderer"
-	"github.com/yuin/goldmark/util"
-	"golang.org/x/term"
 )
 
-// TermRenderer renders markdown for terminal output
-type TermRenderer struct {
-	width     int
-	indent    int
-	listLevel int
-}
+var (
+	orderedListRE = regexp.MustCompile(`^(\s*)\d+\.\s+(.*)$`)
+	bulletListRE  = regexp.MustCompile(`^(\s*)[-*+]\s+(.*)$`)
+	boldRE        = regexp.MustCompile(`\*\*([^*]+)\*\*|__([^_]+)__`)
+	italicRE      = regexp.MustCompile(`\*([^*]+)\*`)
+)
 
-// NewTermRenderer creates a new terminal renderer
-func NewTermRenderer() *TermRenderer {
-	width := 80
-	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
-		width = w
-	}
-	return &TermRenderer{
-		width:  width,
-		indent: 0,
-	}
-}
-
-// RenderMarkdown converts markdown to terminal-friendly text
+// RenderMarkdown converts markdown to terminal-friendly text.
 func RenderMarkdown(md string) (string, error) {
-	tr := NewTermRenderer()
-	markdown := goldmark.New(
-		goldmark.WithRenderer(
-			renderer.NewRenderer(
-				renderer.WithNodeRenderers(
-					util.Prioritized(tr, 1000),
-				),
-			),
-		),
-	)
+	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
+	var out strings.Builder
+	var inFence bool
+	var fenceMarker string
 
-	var buf bytes.Buffer
-	if err := markdown.Convert([]byte(md), &buf); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
-}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		trimmed := strings.TrimSpace(line)
 
-// RegisterFuncs implements renderer.NodeRenderer
-func (r *TermRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
-	reg.Register(ast.KindDocument, r.renderDocument)
-	reg.Register(ast.KindHeading, r.renderHeading)
-	reg.Register(ast.KindParagraph, r.renderParagraph)
-	reg.Register(ast.KindTextBlock, r.renderTextBlock)
-	reg.Register(ast.KindText, r.renderText)
-	reg.Register(ast.KindCodeBlock, r.renderCodeBlock)
-	reg.Register(ast.KindFencedCodeBlock, r.renderFencedCodeBlock)
-	reg.Register(ast.KindList, r.renderList)
-	reg.Register(ast.KindListItem, r.renderListItem)
-	reg.Register(ast.KindEmphasis, r.renderEmphasis)
-	reg.Register(ast.KindLink, r.renderLink)
-}
-
-func (r *TermRenderer) renderDocument(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderHeading(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		heading := node.(*ast.Heading)
-		fmt.Fprintf(w, "\n%s ", strings.Repeat("#", heading.Level))
-	} else {
-		fmt.Fprintf(w, "\n\n")
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderParagraph(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		if r.indent > 0 {
-			fmt.Fprintf(w, "%s", strings.Repeat(" ", r.indent))
-		}
-	} else {
-		fmt.Fprintf(w, "\n\n")
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderTextBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if !entering {
-		fmt.Fprintf(w, "\n")
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderText(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		text := node.(*ast.Text)
-		content := string(text.Segment.Value(source))
-		if text.SoftLineBreak() {
-			content = strings.TrimRight(content, " \t\n")
-			content += " "
-		}
-		fmt.Fprintf(w, "%s", content)
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderCodeBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		fmt.Fprintf(w, "\n")
-		r.writeIndentedCode(w, source, node)
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderFencedCodeBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		fmt.Fprintf(w, "\n")
-		fenced := node.(*ast.FencedCodeBlock)
-		if lang := string(fenced.Language(source)); lang != "" {
-			fmt.Fprintf(w, "$ # %s\n", lang)
-		}
-		r.writeIndentedCode(w, source, node)
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) writeIndentedCode(w io.Writer, source []byte, node ast.Node) {
-	lines := node.Lines()
-	for i := 0; i < lines.Len(); i++ {
-		line := lines.At(i)
-		fmt.Fprintf(w, "    %s", string(line.Value(source)))
-	}
-	fmt.Fprintf(w, "\n")
-}
-
-func (r *TermRenderer) renderList(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		r.listLevel++
-		r.indent += 2
-	} else {
-		r.listLevel--
-		r.indent -= 2
-		fmt.Fprintf(w, "\n")
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderListItem(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		fmt.Fprintf(w, "%s• ", strings.Repeat(" ", r.indent-2))
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderEmphasis(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		fmt.Fprintf(w, "_")
-	} else {
-		fmt.Fprintf(w, "_")
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderLink(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if entering {
-		link := node.(*ast.Link)
-		fmt.Fprintf(w, "[")
-		r.renderChildren(w, source, node)
-		fmt.Fprintf(w, "](%s)", string(link.Destination))
-		return ast.WalkSkipChildren, nil
-	}
-	return ast.WalkContinue, nil
-}
-
-func (r *TermRenderer) renderChildren(w util.BufWriter, source []byte, node ast.Node) {
-	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
-		// Get the renderer function for this node type
-		if renderer, ok := r.getRenderer(child.Kind()); ok {
-			renderer(w, source, child, true)
-			if child.HasChildren() {
-				r.renderChildren(w, source, child)
+		if inFence {
+			if strings.HasPrefix(trimmed, fenceMarker) {
+				inFence = false
+				fenceMarker = ""
+				out.WriteString("\n")
+				continue
 			}
-			renderer(w, source, child, false)
-		} else {
-			// Fallback for unknown node types
-			if text := child.Text(source); len(text) > 0 {
-				w.Write(text)
+			out.WriteString("    ")
+			out.WriteString(line)
+			out.WriteString("\n")
+			continue
+		}
+
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fenceMarker = trimmed[:3]
+			lang := strings.TrimSpace(trimmed[3:])
+			out.WriteString("\n")
+			if lang != "" {
+				fmt.Fprintf(&out, "$ # %s\n", lang)
+			}
+			inFence = true
+			continue
+		}
+
+		if trimmed == "" {
+			out.WriteString("\n")
+			continue
+		}
+
+		// ATX headings.
+		if strings.HasPrefix(trimmed, "#") {
+			level := 0
+			for level < len(trimmed) && trimmed[level] == '#' {
+				level++
+			}
+			if level <= 6 && level < len(trimmed) && trimmed[level] == ' ' {
+				text := formatInline(strings.TrimSpace(trimmed[level+1:]))
+				fmt.Fprintf(&out, "\n%s %s\n\n", strings.Repeat("#", level), text)
+				continue
 			}
 		}
+
+		// Indented code blocks (4 spaces or leading tab).
+		if strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
+			out.WriteString("    ")
+			out.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "    "), "\t"))
+			out.WriteString("\n")
+			continue
+		}
+
+		// Bullet or ordered list items.
+		if m := bulletListRE.FindStringSubmatch(line); m != nil {
+			indent := strings.Repeat(" ", len(m[1])+2)
+			fmt.Fprintf(&out, "%s• %s\n", indent, formatInline(m[2]))
+			continue
+		}
+		if m := orderedListRE.FindStringSubmatch(line); m != nil {
+			indent := strings.Repeat(" ", len(m[1])+2)
+			fmt.Fprintf(&out, "%s• %s\n", indent, formatInline(m[2]))
+			continue
+		}
+
+		out.WriteString(formatInline(trimmed))
+		out.WriteString("\n")
 	}
+
+	return out.String(), nil
 }
 
-func (r *TermRenderer) getRenderer(kind ast.NodeKind) (renderer.NodeRendererFunc, bool) {
-	switch kind {
-	case ast.KindText:
-		return r.renderText, true
-	case ast.KindEmphasis:
-		return r.renderEmphasis, true
-	case ast.KindLink:
-		return r.renderLink, true
-	case ast.KindParagraph:
-		return r.renderParagraph, true
-	case ast.KindHeading:
-		return r.renderHeading, true
-	case ast.KindList:
-		return r.renderList, true
-	case ast.KindListItem:
-		return r.renderListItem, true
-	case ast.KindCodeBlock:
-		return r.renderCodeBlock, true
-	case ast.KindFencedCodeBlock:
-		return r.renderFencedCodeBlock, true
-	default:
-		return nil, false
-	}
+func formatInline(s string) string {
+	s = boldRE.ReplaceAllStringFunc(s, func(m string) string {
+		inner := strings.TrimPrefix(strings.TrimSuffix(m, "**"), "**")
+		inner = strings.TrimPrefix(strings.TrimSuffix(inner, "__"), "__")
+		return "_" + inner + "_"
+	})
+	s = italicRE.ReplaceAllString(s, "_${1}_")
+	return s
 }

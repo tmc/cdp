@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/chromedp/cdproto/input"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 	"rsc.io/script"
 )
 
@@ -31,8 +31,8 @@ func (e *Engine) cmdScroll() script.Cmd {
 			if e.verbose {
 				fmt.Fprintf(e.stderr, "[scroll] %s\n", spec.selector)
 			}
-			var ok bool
-			if err := chromedp.Run(ctx, chromedp.Evaluate(scrollSelectorScript(spec.selector), &ok)); err != nil {
+			ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](scrollSelectorScript(spec.selector)))
+			if err != nil {
 				return fmt.Errorf("scroll: %w", err)
 			}
 			if !ok {
@@ -92,17 +92,21 @@ func (e *Engine) scrollBy(ctx context.Context, direction string, distance int) e
 		return fmt.Errorf("scroll: unknown direction %q", direction)
 	}
 
-	var point struct {
+	type viewportPoint struct {
 		X float64 `json:"x"`
 		Y float64 `json:"y"`
 	}
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`({x: window.innerWidth/2, y: window.innerHeight/2})`, &point)); err != nil {
+	point, err := chromedp.Run(ctx, chromedp.Evaluate[viewportPoint](`({x: window.innerWidth/2, y: window.innerHeight/2})`))
+	if err != nil {
 		return fmt.Errorf("scroll: get viewport: %w", err)
 	}
-	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-		return input.DispatchMouseEvent(input.MouseWheel, point.X, point.Y).
-			WithDeltaX(deltaX).WithDeltaY(deltaY).Do(ctx)
-	})); err != nil {
+	if _, err := chromedp.Call(ctx, input.DispatchMouseEvent, input.DispatchMouseEventParams{
+		Type:   chromedp.MouseWheel,
+		X:      point.X,
+		Y:      point.Y,
+		DeltaX: deltaX,
+		DeltaY: deltaY,
+	}); err != nil {
 		return fmt.Errorf("scroll: %w", err)
 	}
 	return nil
@@ -118,11 +122,12 @@ func scrollSelectorScript(selector string) string {
 }
 
 func (e *Engine) setScrollEnv(ctx context.Context, s *script.State) error {
-	var pos struct {
+	type scrollPos struct {
 		X int `json:"x"`
 		Y int `json:"y"`
 	}
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`({x: Math.round(window.scrollX), y: Math.round(window.scrollY)})`, &pos)); err != nil {
+	pos, err := chromedp.Run(ctx, chromedp.Evaluate[scrollPos](`({x: Math.round(window.scrollX), y: Math.round(window.scrollY)})`))
+	if err != nil {
 		return fmt.Errorf("scroll: read position: %w", err)
 	}
 	s.Setenv("SCROLL_X", strconv.Itoa(pos.X))

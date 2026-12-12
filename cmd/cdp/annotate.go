@@ -12,6 +12,7 @@ import (
 
 	"github.com/chromedp/cdproto/accessibility"
 	"github.com/chromedp/cdproto/dom"
+	"github.com/chromedp/chromedp"
 )
 
 // annotationEntry describes one interactive element drawn on an annotated screenshot.
@@ -42,10 +43,11 @@ func annotateScreenshot(ctx context.Context, imgData []byte, refs *refRegistry) 
 
 	// Get AX tree for interactive elements.
 	ensureAccessibility(ctx)
-	nodes, err := accessibility.GetFullAXTree().Do(ctx)
+	axRes, err := chromedp.Call(ctx, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
 	if err != nil {
 		return nil, nil, fmt.Errorf("get ax tree: %w", err)
 	}
+	nodes := axRes.Nodes
 
 	var annotations []annotationEntry
 	num := 0
@@ -60,11 +62,11 @@ func annotateScreenshot(ctx context.Context, imgData []byte, refs *refRegistry) 
 		}
 
 		// Get bounding box via content quads.
-		quads, err := dom.GetContentQuads().WithBackendNodeID(n.BackendDOMNodeID).Do(ctx)
-		if err != nil || len(quads) == 0 {
+		quadRes, err := chromedp.Call(ctx, dom.GetContentQuads, dom.GetContentQuadsParams{BackendNodeID: n.BackendDOMNodeID})
+		if err != nil || len(quadRes.Quads) == 0 {
 			continue
 		}
-		q := quads[0]
+		q := quadRes.Quads[0]
 		if len(q) < 8 {
 			continue
 		}

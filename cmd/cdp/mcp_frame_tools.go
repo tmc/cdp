@@ -9,7 +9,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // --- Frame/iframe navigation tools ---
@@ -36,17 +36,13 @@ func registerFrameTools(server *mcp.Server, s *mcpSession) {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input struct{}) (*mcp.CallToolResult, ListFramesOutput, error) {
 		actx := s.activeCtx()
-		var tree *page.FrameTree
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			tree, err = page.GetFrameTree().Do(ctx)
-			return err
-		})); err != nil {
+		treeRes, err := chromedp.Call(actx, page.GetFrameTree, cdp.Empty{})
+		if err != nil {
 			return nil, ListFramesOutput{}, fmt.Errorf("list_frames: %w", err)
 		}
 
 		var frames []frameInfo
-		flattenFrameTree(tree, &frames)
+		flattenFrameTree(treeRes.FrameTree, &frames)
 		return nil, ListFramesOutput{Frames: frames}, nil
 	})
 
@@ -69,17 +65,13 @@ func registerFrameTools(server *mcp.Server, s *mcpSession) {
 		}
 
 		// Get the frame tree to resolve the target.
-		var tree *page.FrameTree
-		if err := chromedp.Run(actx, chromedp.ActionFunc(func(ctx context.Context) error {
-			var err error
-			tree, err = page.GetFrameTree().Do(ctx)
-			return err
-		})); err != nil {
+		treeRes, err := chromedp.Call(actx, page.GetFrameTree, cdp.Empty{})
+		if err != nil {
 			return nil, nil, fmt.Errorf("switch_frame: get frame tree: %w", err)
 		}
 
 		var frames []frameInfo
-		flattenFrameTree(tree, &frames)
+		flattenFrameTree(treeRes.FrameTree, &frames)
 
 		frameID, err := resolveFrame(frames, input.Frame, actx)
 		if err != nil {
@@ -94,8 +86,8 @@ func registerFrameTools(server *mcp.Server, s *mcpSession) {
 
 		for _, t := range targets {
 			if t.Type == "iframe" && string(t.TargetID) == frameID {
-				frameCtx, frameCancel := chromedp.NewContext(bctx, chromedp.WithExistingTarget(target.ID(frameID)))
-				if err := chromedp.Run(frameCtx); err != nil {
+				frameCtx, frameCancel := chromedp.NewContext(bctx, chromedp.WithTargetID(target.ID(frameID)), chromedp.WithDetachOnCancel())
+				if err := chromedp.Do(frameCtx); err != nil {
 					frameCancel()
 					return nil, nil, fmt.Errorf("switch_frame: attach to frame: %w", err)
 				}
@@ -160,14 +152,13 @@ func resolveFrame(frames []frameInfo, query string, ctx context.Context) (string
 	}
 
 	// Try CSS selector — get the iframe element's contentDocument frame ID.
-	var frameID string
 	js := fmt.Sprintf(`(function() {
 		var el = document.querySelector(%q);
 		if (!el || !el.contentWindow) return '';
 		// Try to get frame ID from the element's src or the content document.
 		return el.getAttribute('name') || el.getAttribute('id') || el.src || '';
 	})()`, query)
-	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &frameID)); err == nil && frameID != "" {
+	if frameID, err := chromedp.Run(ctx, chromedp.Evaluate[string](js)); err == nil && frameID != "" {
 		// Match by name, id, or URL from the selector result.
 		for _, f := range frames {
 			if f.Name == frameID || f.ID == frameID || f.URL == frameID {

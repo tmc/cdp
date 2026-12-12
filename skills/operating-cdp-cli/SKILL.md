@@ -68,14 +68,13 @@ why.
 ## Phase 2 — Connect, and prove which browser you got
 
 ```bash
-go build -o cdp ./cmd/cdp
-./cdp attach                       # inventory targets before touching one
+cdp attach                         # inventory targets before touching one
 ```
 
 Then a one-shot probe:
 
 ```bash
-./cdp -headless -auto-discover=false --url https://example.com --js 'document.title'
+cdp -headless -auto-discover=false --url https://example.com --js 'document.title'
 ```
 
 **Gate:** the output names the path you chose, and the title is non-empty:
@@ -117,10 +116,10 @@ iframe, or dialog problems that text cannot show.
 ## Phase 4 — Take the deliverable
 
 ```bash
-./cdp --url https://example.com --extract 'h1'          # text of a selector
-./cdp --url https://example.com --render body           # page as markdown
-./cdp --url https://example.com --screenshot 'full page.png'
-./cdp --url https://example.com --har out.har           # see capturing-network-traffic
+cdp --url https://example.com --extract 'h1'          # text of a selector
+cdp --url https://example.com --render body           # page as markdown
+cdp --url https://example.com --screenshot 'full page.png'
+cdp --url https://example.com --har out.har           # see capturing-network-traffic
 ```
 
 **Gate:** the artifact exists and is non-empty (`test -s page.png`), or the
@@ -141,7 +140,6 @@ Stop and report rather than working around:
   launch command `cdp attach` prints instead of launching one yourself.
 - A selector fails to resolve twice in a row after a successful screenshot —
   the element is in an iframe or shadow root. See
-  [working-with-iframes](../working-with-iframes/SKILL.md) and
   [working-with-shadow-dom](../working-with-shadow-dom/SKILL.md).
 - The page shows a login wall and you were not given credentials or an
   authenticated browser to attach to.

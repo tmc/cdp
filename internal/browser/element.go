@@ -3,13 +3,11 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
-	"errors"
-
-	"github.com/chromedp/cdproto/input"
-	"github.com/tmc/cdp/internal/chromedp"
+	"github.com/chromedp/chromedp"
 )
 
 // ElementHandle represents a handle to a DOM element
@@ -23,11 +21,8 @@ type ElementHandle struct {
 
 // QuerySelector finds the first element matching the selector
 func (p *Page) QuerySelector(selector string) (*ElementHandle, error) {
-	var found bool
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(
-		fmt.Sprintf(`document.querySelector(%s) !== null`, jsString(selector)),
-		&found,
-	)); err != nil {
+	found, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](fmt.Sprintf(`document.querySelector(%s) !== null`, jsString(selector))))
+	if err != nil {
 		return nil, fmt.Errorf("querying selector %s: %w", selector, err)
 	}
 
@@ -45,11 +40,8 @@ func (p *Page) QuerySelector(selector string) (*ElementHandle, error) {
 
 // QuerySelectorAll finds all elements matching the selector
 func (p *Page) QuerySelectorAll(selector string) ([]*ElementHandle, error) {
-	var count int
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(
-		fmt.Sprintf(`document.querySelectorAll(%s).length`, jsString(selector)),
-		&count,
-	)); err != nil {
+	count, err := chromedp.Run(p.ctx, chromedp.Evaluate[int](fmt.Sprintf(`document.querySelectorAll(%s).length`, jsString(selector))))
+	if err != nil {
 		return nil, fmt.Errorf("querying selector %s: %w", selector, err)
 	}
 
@@ -88,7 +80,7 @@ func (e *ElementHandle) evaluateElement(body string, result any) error {
 		if (!el) throw new Error("element not found: " + %s);
 		%s
 	})()`, e.elementExpr(), jsString(e.selector), body)
-	return chromedp.Run(e.ctx, chromedp.Evaluate(expr, result))
+	return e.page.Evaluate(expr, result)
 }
 
 // Click clicks the element
@@ -225,8 +217,8 @@ func (e *ElementHandle) Hover() error {
 	centerX := box.X + box.Width/2
 	centerY := box.Y + box.Height/2
 
-	return chromedp.Run(e.ctx,
-		chromedp.MouseEvent(input.MouseMoved, centerX, centerY),
+	return chromedp.Do(e.ctx,
+		chromedp.MouseEvent(chromedp.MouseMoved, centerX, centerY),
 	)
 }
 
@@ -269,11 +261,11 @@ func (e *ElementHandle) Screenshot(opts ...ScreenshotOption) ([]byte, error) {
 		opt(options)
 	}
 
-	var buf []byte
 	if e.index != 0 || e.parent != nil {
 		return nil, errors.New("element screenshot supports first matching document element only")
 	}
-	if err := chromedp.Run(e.ctx, chromedp.Screenshot(e.selector, &buf, chromedp.ByQuery)); err != nil {
+	buf, err := chromedp.Run(e.ctx, chromedp.Screenshot(chromedp.CSS(e.selector)))
+	if err != nil {
 		return nil, fmt.Errorf("taking element screenshot: %w", err)
 	}
 
@@ -322,8 +314,8 @@ func (e *ElementHandle) WaitForSelector(selector string, opts ...WaitOption) (*E
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		var ok bool
-		if err := chromedp.Run(ctx, chromedp.Evaluate(expr, &ok)); err != nil {
+		ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](expr))
+		if err != nil {
 			return nil, fmt.Errorf("waiting for %s: %w", selector, err)
 		}
 		if ok {
