@@ -573,8 +573,8 @@ func isMainBrowserExecutable(path string) bool {
 func findRunningBrowsers(verbose bool) ([]BrowserCandidate, error) {
 	var candidates []BrowserCandidate
 
-	// Use ps to find running browser processes
-	cmd := exec.Command("ps", "aux")
+	// Use ps -eo args= to avoid slow user/TTY/stat lookups from ps aux.
+	cmd := exec.Command("ps", "-eo", "args=")
 	output, err := cmd.Output()
 	if err != nil {
 		return candidates, err
@@ -582,16 +582,12 @@ func findRunningBrowsers(verbose bool) ([]BrowserCandidate, error) {
 
 	lines := strings.Split(string(output), "\n")
 	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
 		if strings.Contains(line, "Chrome") || strings.Contains(line, "Chromium") ||
 			strings.Contains(line, "Brave") || strings.Contains(line, "Edge") {
-
-			// Parse the process line to extract useful information
-			fields := strings.Fields(line)
-			if len(fields) < 11 {
-				continue
-			}
-
-			_ = filepath.Base(fields[10]) // processName not used
 			var browserName, browserPath string
 			var debugPort int
 
@@ -891,7 +887,9 @@ func splitAndTrim(s, sep string) []string {
 
 // getBrowserVersion attempts to get the version of a browser executable.
 func getBrowserVersion(browserPath string) string {
-	cmd := exec.Command(browserPath, "--version")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, browserPath, "--version")
 	output, err := cmd.Output()
 	if err != nil {
 		return "unknown"
