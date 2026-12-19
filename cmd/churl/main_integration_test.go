@@ -614,7 +614,6 @@ func buildChurlIntegration(t *testing.T) string {
 	}
 
 	cmd := exec.Command("go", "build", "-o", churlBinary, ".")
-	cmd.Dir = "/Volumes/tmc/go/src/github.com/tmc/cdp/cmd/churl"
 
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Failed to build churl: %v\nOutput: %s", err, output)
