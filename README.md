@@ -34,6 +34,36 @@ cdp --remote-host localhost --remote-port 9222 --tab <target-id> --shell
 cdp --remote-host localhost --remote-port 9222 --tab <target-id> --await --format json --js 'document.title'
 ```
 
+The `--remote-host` and `--remote-port` flags use Chrome's HTTP discovery
+endpoint. If a managed browser supplies a complete browser-level `wss://` URL,
+pass it directly to chromedp's Go allocator. The
+[Cloudbrowser connection guide](https://cloudbrowser.tv/docs/connections)
+shows one example of this address. Keep the full URL in a secret environment
+variable because its path or query can contain a credential.
+
+For a read-only check against a test browser you control, use
+`github.com/chromedp/chromedp/remote` and `github.com/chromedp/chromedp`.
+Since chromedp v0.24.2, the allocator preserves a complete provider URL with
+its own path or query.
+
+```go
+endpoint := os.Getenv("BROWSER_CDP_URL")
+if endpoint == "" {
+    return errors.New("BROWSER_CDP_URL is required")
+}
+deadline, stop := context.WithTimeout(ctx, 10*time.Second)
+defer stop()
+allocator, release := remote.NewAllocator(deadline, endpoint)
+defer release()
+browser, disconnect := chromedp.NewContext(allocator)
+defer disconnect()
+targets, err := chromedp.Targets(browser)
+if err != nil {
+    return errors.New("could not list browser targets")
+}
+fmt.Printf("browser targets: %d\n", len(targets))
+```
+
 Run a repeatable `cdpscript` txtar archive:
 
 ```bash
